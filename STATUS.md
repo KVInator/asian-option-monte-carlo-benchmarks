@@ -1,24 +1,20 @@
 # Current checkpoint
 
-## P10-06 · Geometric Asian control variate
+## P10-07 · Base-case price reference
 
-Run from the repository root in the existing Mac virtual environment. Verified on an Apple M2 with Python 3.11.8 and NumPy 2.3.1.
+From the repository root, using the existing Mac environment (Apple M2, Python 3.11.8, NumPy 2.3.1):
 
 ```sh
-scratch/.venv/bin/python -B geometric_control_pilot.py
+scratch/.venv/bin/python -B reference_experiment.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The P10-03 base case uses spot and strike 100, one-year maturity, rate 0.05, dividend yield 0.02 and volatility 0.20. At 64 intervals, PCG64 children of `SeedSequence(106)` supplied 8,192 fit paths (key `(0,)`) and 65,536 independent evaluation paths (key `(1,)`), in batches of 4,096. The plain and controlled estimates share every evaluation path. The fitted coefficient was `1.03505584`. The geometric evaluation mean `4.94724231` was `1.3505` standard errors below its exact value `4.985604174896`.
+The 1,024-interval controlled reference is **5.179616730**, with a 95% sampling interval of **[5.178516351, 5.180717109]**. Its half-width of **0.001100379** and the 1,024 → 2,048 grid diagnostic of **0.000007657** both meet the 0.00125 component budget. The independent 1,024-interval price was 5.179250954, a difference of +0.3767 combined SE (main minus independent). These checks support the provisional 0.025 price target. Continuous-grid bias remains subject to the first-order assumption.
 
-| Arithmetic estimator | Price | Standard error | Approx. 95% sampling interval |
-| --- | ---: | ---: | ---: |
-| Plain | 5.13972064 | 0.02940488 | [5.08208708, 5.19735420] |
-| Controlled | 5.17942731 | 0.00079890 | [5.17786146, 5.18099316] |
+PCG64 children of `SeedSequence(107)` supplied separate fit and evaluation streams for the main run (keys 0, 1) and independent check (keys 2, 3). Both used 8,192 fit paths and batches of 2,048. The main run evaluated 131,072 paths at 256, 512 and 1,024 intervals. The check evaluated 65,536 at 1,024 and 2,048. Full settings, prices, paired corrections and timings are in `scratch/runs/p10-07-reference.csv`, with the budget checks in `scratch/runs/p10-07-diagnostics.csv`.
 
-The plain-to-controlled sample variance ratio was **1,354.73**. Common evaluation took `0.196891` s and the added control evaluation took `0.017833` s. One-shot controlled cost was `0.247308` s including the analytic valuation, pilot paths and coefficient fit. The [methodology](docs/methodology.md#geometric-asian-control-variate) records the derivation and timing breakdown. The [run CSV](scratch/runs/p10-06-geometric-control.csv) contains the full results and settings.
-
-All 28 tests passed with `scratch/.venv/bin/python -B -m unittest discover -s tests -v`. Tests covered the one-interval variance, the deterministic limit, a weighted path, the exact 64-interval value, and recovery of plain estimates with a zero-variance pilot control. Independent Brownian covariance and direct quadrature verified the reported evaluation results.
+All 31 tests passed, including the exact one-interval identity, recorded plain-MC baseline and full-sample check of the batched estimates. See the [methodology](docs/methodology.md#base-case-price-reference) and [executed notebook](notebooks/price_reference.ipynb).
 
 ## Next step
 
-**P10-07 · Establish the numerical price reference.** Set accuracy and compute budgets, then estimate a fine-grid reference using independent streams. Quantify sampling error and investigate residual grid bias. See the [roadmap](ROADMAP.md).
+**P10-08 · Scrambled Sobol.** Estimate fixed-grid sampling uncertainty across independent scrambles. See the [roadmap](ROADMAP.md).

@@ -27,10 +27,17 @@ class MonteCarloEstimate:
             raise ValueError("Discounted payoffs must be finite real numbers.")
 
         sample_standard_deviation = float(values.std(ddof=1, dtype=np.float64))
+        return cls.from_sample_statistics(
+            float(values.mean(dtype=np.float64)), sample_standard_deviation, values.size
+        )
+
+    @classmethod
+    def from_sample_statistics(cls, mean: float, sd: float, n_paths: int) -> "MonteCarloEstimate":
+        """Summarize a sample given its mean and standard deviation with divisor N-1."""
+        if n_paths < 2:
+            raise ValueError("Expected at least two paths.")
         return cls(
-            price=float(values.mean(dtype=np.float64)),
-            sample_standard_deviation=sample_standard_deviation,
-            standard_error=sample_standard_deviation / sqrt(values.size),
+            price=mean, sample_standard_deviation=sd, standard_error=sd / sqrt(n_paths),
         )
 
     @property
@@ -66,17 +73,10 @@ class PlainAsianMonteCarlo:
 
     def discounted_payoffs(self, paths: NDArray[np.float64]) -> NDArray[np.float64]:
         """Evaluate one discounted payoff per row of equally spaced spot observations."""
-        if paths.ndim != 2 or paths.shape[0] == 0 or paths.shape[1] < 2:
-            raise ValueError("Expected at least one path with at least two spot observations.")
-
         call = FixedStrikeAsianCall(
             strike=self.strike, rate=self.model.rate, maturity=self.model.maturity
         )
-        return np.fromiter(
-            (call.evaluate(path.tolist())[1] for path in paths),
-            dtype=np.float64,
-            count=paths.shape[0],
-        )
+        return call.evaluate_paths(paths)[1]
 
 
 def base_case_pricer() -> PlainAsianMonteCarlo:

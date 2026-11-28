@@ -123,3 +123,40 @@ The plain-to-controlled sample variance ratio was **1,354.73** on the shared eva
 | One-shot controlled total | 0.247308 |
 
 These are wall-clock measurements from one Apple M2 MacBook Pro run with Python 3.11.8 and NumPy 2.3.1. The one-shot total sums the unrounded timed components, including pilot paths and fitting, and was 1.2561 times the common evaluation cost on this run. Timers cover the listed work. Random stream setup, geometric diagnostic statistics and file output run outside the timers. Reproduce with `scratch/.venv/bin/python -B geometric_control_pilot.py` from the repository root. The summary is written to `scratch/runs/p10-06-geometric-control.csv`.
+
+## Base-case price reference
+
+The main 1,024-interval controlled estimate is **5.179616730**. Its approximate 95% fixed-grid sampling interval is **[5.178516351, 5.180717109]**. For the provisional price RMSE target of 0.025, the sampling half-width and residual-grid diagnostic each have a budget of 0.00125 price units (5% of the target).
+
+| Run | Intervals | Fit / evaluation paths | PCG64 fit / evaluation child keys | Fit / evaluation seconds |
+| --- | --- | ---: | --- | ---: |
+| Main | 256, 512, 1,024 | 8,192 / 131,072 | (0,) / (1,) | 0.206 / 2.976 |
+| Independent | 1,024, 2,048 | 8,192 / 65,536 | (2,) / (3,) | 0.366 / 2.795 |
+
+Both runs use the base case ($S_0=K=100$, $T=1$, $r=0.05$, $q=0.02$, $\sigma=0.20$). Each child of NumPy `SeedSequence(107)` supplies one phase. Batches of 2,048 paths are sampled on the finest grid for that run. Selecting every $m_{\max}/m$ spot column gives the $m$-interval grid on the same paths, including both endpoints. The pilot retains only the two payoff vectors per grid and fits a separate coefficient for each. During evaluation each grid uses its frozen coefficient and exact geometric payoff expectation. Running counts, means and centered sums of squares summarize the batch payoffs and their pathwise differences. The timers include simulation, payoff evaluation and the corresponding fit or statistics. CSV writes are outside both timers.
+
+| Run | Grid | Controlled price | SE | Approx. 95% sampling interval |
+| --- | ---: | ---: | ---: | --- |
+| Main | 256 | 5.179607625 | 0.000561380 | [5.178507319, 5.180707931] |
+| Main | 512 | 5.179610324 | 0.000561414 | [5.178509952, 5.180710695] |
+| Main | 1,024 | 5.179616730 | 0.000561418 | [5.178516351, 5.180717109] |
+| Independent | 1,024 | 5.179250954 | 0.000792162 | [5.177698316, 5.180803591] |
+| Independent | 2,048 | 5.179251004 | 0.000792164 | [5.177698364, 5.180803645] |
+
+The candidate's **0.001100379** sampling half-width meets its budget. The independent 1,024-interval check is lower by 0.000365776. Independence gives a combined SE of $\sqrt{SE_{\rm main}^2+SE_{\rm check}^2}=0.000970933$. The difference of **+0.3767 combined SE** is consistent with sampling variation.
+
+| Run | Intervals | Mean fine − coarse | Paired SE | Approx. 95% sampling interval |
+| --- | --- | ---: | ---: | --- |
+| Main | 256 → 512 | +0.000002698 | 0.000005689 | [−0.000008452, +0.000013848] |
+| Main | 512 → 1,024 | +0.000006406 | 0.000002819 | [+0.000000881, +0.000011932] |
+| Independent | 1,024 → 2,048 | +0.000000050 | 0.000001928 | [−0.000003728, +0.000003828] |
+
+Each correction subtracts the two controlled payoffs on the same path before estimating its SE. Only the 512 → 1,024 correction resolves a sign at the pointwise 95% level. If the leading grid error is first order, $V_m=V+c/m+o(1/m)$, then $V-V_m\approx 2(V_{2m}-V_m)$. Applying that factor to the last pair gives $2(|\bar D|+1.96\,SE_D)=\mathbf{0.000007657}$, within the 0.00125 grid budget. The observed refinements do not establish the order of convergence or bound the continuous-price bias. Together with the independent check, the two diagnostics support using the main estimate as the reference for the provisional 0.025 target. Differences near the reference sampling half-width remain poorly resolved.
+
+### Payoff validation and reproduction
+
+For one interval and $S_0=K$, the discounted trapezoidal payoff is $e^{-rT}((K+S_T)/2-K)^+=\tfrac12 e^{-rT}(S_T-K)^+$. The base-case Black–Scholes European price therefore gives an exact one-interval Asian price of **4.61350275407702**. Tests exercise this identity below, at and above the strike, and compare streamed prices and paired SEs to full-sample statistics on a small nested grid with a partial final batch.
+
+Before changing the arithmetic payoff, five 2,048-path batches at 1,024 intervals (PCG64 seed 0) gave median times of 60.0 ms for the scalar arithmetic payoff, 29.4 ms for simulation, and 0.43 ms for a vectorized payoff on the same paths. Payoffs agreed within $10^{-12}$ price units. Single-path and batch pricing now share the vectorized trapezoidal calculation. The scalar fixtures pass and the seed-42 plain MC demo reproduces its recorded price, SD, SE and interval to eight decimal places.
+
+Run `scratch/.venv/bin/python -B reference_experiment.py` from the repository root. The recorded run used an Apple M2, Python 3.11.8 and NumPy 2.3.1. Full-precision estimates, coefficients, analytic expectations, child keys, counts and timings are in `scratch/runs/p10-07-reference.csv`. The budget and agreement checks are in `scratch/runs/p10-07-diagnostics.csv`. The [reference notebook](../notebooks/price_reference.ipynb) plots both independent prices and the paired corrections from these files.
