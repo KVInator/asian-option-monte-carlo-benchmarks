@@ -1,29 +1,24 @@
 # Current checkpoint
 
-## P10-05 · Paired grid refinement
+## P10-06 · Geometric Asian control variate
 
-Run from the repository root with the existing Mac virtual environment. Verified with Python 3.11.8 and NumPy 2.3.1.
+Run from the repository root in the existing Mac virtual environment. Verified on an Apple M2 with Python 3.11.8 and NumPy 2.3.1.
 
 ```sh
-scratch/.venv/bin/python -B paired_grid_pilot.py
+scratch/.venv/bin/python -B geometric_control_pilot.py
 ```
 
-The [pilot](paired_grid_pilot.py) uses the P10-03 base case with spot and strike 100, one-year maturity, rate 0.05, dividend yield 0.02, and volatility 0.20. It drew 65,536 independent paths on the 256-interval GBM grid from one PCG64 stream with seed 105 in 16 batches of 4,096 paths. For each grid with `m` intervals it used every `256 // m`th spot column, including inception and expiry. The paired difference is the discounted fine payoff minus the discounted coarse payoff on the same path.
+The P10-03 base case uses spot and strike 100, one-year maturity, rate 0.05, dividend yield 0.02 and volatility 0.20. At 64 intervals, PCG64 children of `SeedSequence(106)` supplied 8,192 fit paths (key `(0,)`) and 65,536 independent evaluation paths (key `(1,)`), in batches of 4,096. The plain and controlled estimates share every evaluation path. The fitted coefficient was `1.03505584`. The geometric evaluation mean `4.94724231` was `1.3505` standard errors below its exact value `4.985604174896`.
 
-The [summary CSV](scratch/runs/p10-05-paired-grid.csv) records all five estimates with the run settings. The paired SE uses the sample standard deviation of the pathwise differences divided by `sqrt(65536)`.
-
-| Grid pair | Mean difference | Paired SE | Approx. 95% sampling interval |
+| Arithmetic estimator | Price | Standard error | Approx. 95% sampling interval |
 | --- | ---: | ---: | ---: |
-| 8→16 | +0.00461420 | 0.00184766 | [+0.00099279, +0.00823561] |
-| 16→32 | +0.00179026 | 0.00092581 | [-0.00002434, +0.00360485] |
-| 32→64 | -0.00002289 | 0.00046412 | [-0.00093257, +0.00088679] |
-| 64→128 | +0.00019198 | 0.00023248 | [-0.00026368, +0.00064764] |
-| 128→256 | +0.00010951 | 0.00011579 | [-0.00011744, +0.00033646] |
+| Plain | 5.13972064 | 0.02940488 | [5.08208708, 5.19735420] |
+| Controlled | 5.17942731 | 0.00079890 | [5.17786146, 5.18099316] |
 
-Only 8→16 resolved a change at this precision. Its interval lies above zero, and the other four intervals span zero. The intervals quantify sampling uncertainty in adjacent-grid differences. The residual bias relative to continuous averaging remains open.
+The plain-to-controlled sample variance ratio was **1,354.73**. Common evaluation took `0.196891` s and the added control evaluation took `0.017833` s. One-shot controlled cost was `0.247308` s including the analytic valuation, pilot paths and coefficient fit. The [methodology](docs/methodology.md#geometric-asian-control-variate) records the derivation and timing breakdown. The [run CSV](scratch/runs/p10-06-geometric-control.csv) contains the full results and settings.
 
-All 21 tests passed with `scratch/.venv/bin/python -B -m unittest discover -s tests -v`. The [fixtures](tests/test_paired_grid_pilot.py) verified the two signed corrections, their zero mean and paired SE of `5 * exp(-0.05)` to an absolute tolerance of `1e-12`, zero corrections on constant paths, and agreement across batch sizes. An independent quadrature and statistics calculation agreed with every CSV mean, SE, and bound to `1e-13` price units.
+All 28 tests passed with `scratch/.venv/bin/python -B -m unittest discover -s tests -v`. Tests covered the one-interval variance, the deterministic limit, a weighted path, the exact 64-interval value, and recovery of plain estimates with a zero-variance pilot control. Independent Brownian covariance and direct quadrature verified the reported evaluation results.
 
 ## Next step
 
-**P10-06 · Geometric Asian control variates.** Match the geometric payoff to the trapezoidal weights and estimate its control coefficient on independent pilot paths. See the [roadmap](ROADMAP.md).
+**P10-07 · Establish the numerical price reference.** Set accuracy and compute budgets, then estimate a fine-grid reference using independent streams. Quantify sampling error and investigate residual grid bias. See the [roadmap](ROADMAP.md).

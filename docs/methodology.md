@@ -1,4 +1,4 @@
-# Plain Monte Carlo baseline
+# Asian option simulation methodology
 
 ## Model and payoff
 
@@ -74,3 +74,52 @@ Only the 8-to-16 interval excludes zero at the nominal, pointwise 95% level. The
 A constant path at spot 110 with strike 100 and rate 5% has discounted payoff $10e^{-0.05}$. Tests check this exact value and zero sampling dispersion in the Monte Carlo wrapper. A separate European terminal-payoff check exercises the simulated terminal distribution and discounting against Black–Scholes. It gave 9.29812531 against an analytical value of 9.22700551, a difference of +1.3084 estimated standard errors. The paired-grid tests verify the sign and uncertainty on two hand-calculated paths, zero corrections on constant paths, and agreement across batch sizes.
 
 The seeded demo and pilot tables use the [documented commands](../README.md#reproduce-the-baseline). The [notebook](../notebooks/plain_mc_baseline.ipynb) reads the generated CSVs for plotting. The captured tables and figures were reproduced from the [plain Monte Carlo baseline commit](https://github.com/KVInator/asian-option-simulation-benchmarks/commit/0dd9486c108c0c9c605f82bd1da7741268ed088a). Wall times in the first table come from the recorded Mac run.
+
+## Geometric Asian control variate
+
+Let $X$ denote the discounted arithmetic payoff on the $m$-interval grid. Define the discounted geometric payoff $Y=e^{-rT}\max(G-K,0)$ on the same nodes. With endpoint weights $w_0=w_m=1/(2m)$ and interior weights $w_i=1/m$, let $L=\log G=\sum_{i=0}^m w_i\log S_{t_i}$. The weights sum to one, and by symmetry $\sum_i w_i t_i=T/2$. Writing each log spot as its deterministic drift plus the sum of its independent shocks gives
+
+$$
+L = \mu+\sigma\sqrt{T/m}\sum_{j=1}^m \frac{m-j+1/2}{m}Z_j,
+\qquad
+\mu=\log S_0+(r-q-\sigma^2/2)T/2.
+$$
+
+The coefficient on shock $j$ is the sum of the weights on all nodes from $j$ onward. Squaring and summing the independent shock coefficients and using $\sum_{j=1}^m(j-1/2)^2=m(4m^2-1)/12$ gives
+
+$$
+v=\operatorname{Var}(L)=\sigma^2 T\left(\frac13-\frac{1}{12m^2}\right).
+$$
+
+For $K>0$ and $v>0$, the exercise probability is $\Phi(d_2)$ with $d_2=(\mu-\log K)/\sqrt v$. Completing the square in the normal density gives $\mathbb E[e^L\mathbf 1_{L>\log K}]=e^{\mu+v/2}\Phi(d_2+\sqrt v)$, so the exact control expectation is
+
+$$
+\mathbb E[Y]=e^{-rT}\left[e^{\mu+v/2}\Phi(d_2+\sqrt v)-K\Phi(d_2)\right].
+$$
+
+At $v=0$ the expectation is $e^{-rT}\max(e^\mu-K,0)$. The [geometric valuation](../geometric_asian.py) evaluates both the closed form and the pathwise control with these weights.
+
+Each controlled evaluation observation is $X-\widehat\beta(Y-\mathbb E[Y])$. Conditional on the independently fitted coefficient, its expectation is $\mathbb E[X]$. For a fixed coefficient the variance is $\operatorname{Var}(X)-2\beta\operatorname{Cov}(X,Y)+\beta^2\operatorname{Var}(Y)$. The pilot estimates the minimizing coefficient with the sample covariance divided by the sample variance of $Y$. A zero pilot control variance sets $\widehat\beta=0$. The [experiment](../geometric_control_pilot.py) freezes the fit for evaluation and prices both estimators on the same paths.
+
+### Matched evaluation on the 64-interval grid
+
+The base case uses 8,192 pilot paths and 65,536 independent evaluation paths, with 4,096 paths per batch in both phases. The PCG64 streams use the two children of NumPy `SeedSequence(106)`, with spawn keys `(0,)` for the fit and `(1,)` for evaluation. The fitted coefficient was **1.03505584**. The sampled geometric payoff mean was **1.3505 SE below** its exact expectation of **4.985604174896**.
+
+| Evaluation payoff | Mean | Standard error | Approx. 95% sampling interval |
+| --- | ---: | ---: | ---: |
+| Plain arithmetic | 5.13972064 | 0.02940488 | [5.08208708, 5.19735420] |
+| Controlled arithmetic | 5.17942731 | 0.00079890 | [5.17786146, 5.18099316] |
+| Geometric | 4.94724231 | 0.02840540 | [4.89156773, 5.00291689] |
+
+The plain-to-controlled sample variance ratio was **1,354.73** on the shared evaluation paths. Both arithmetic intervals quantify sampling uncertainty for the same 64-interval price.
+
+| Timed work | Seconds |
+| --- | ---: |
+| Common evaluation: shocks, paths, arithmetic payoffs and plain statistics | 0.196891 |
+| Added control evaluation: geometric payoffs, adjustment and controlled statistics | 0.017833 |
+| Pilot simulation and both payoff vectors | 0.030926 |
+| Coefficient fit on the pilot payoffs | 0.001651 |
+| Analytic control valuation | 0.000006 |
+| One-shot controlled total | 0.247308 |
+
+These are wall-clock measurements from one Apple M2 MacBook Pro run with Python 3.11.8 and NumPy 2.3.1. The one-shot total sums the unrounded timed components, including pilot paths and fitting, and was 1.2561 times the common evaluation cost on this run. Timers cover the listed work. Random stream setup, geometric diagnostic statistics and file output run outside the timers. Reproduce with `scratch/.venv/bin/python -B geometric_control_pilot.py` from the repository root. The summary is written to `scratch/runs/p10-06-geometric-control.csv`.
