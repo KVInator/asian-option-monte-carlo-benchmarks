@@ -1,22 +1,25 @@
 # Current checkpoint
 
-## P10-01 · Discount one Asian payoff
+## P10-02 · Simulate exact GBM grid nodes
 
-Verified the P10-00 setup before implementation. The Mac checkout and the default branch `main` of the private GitHub repository `KVInator/asian-option-simulation-benchmarks` both pointed to `72ed0ff`, authored and committed by KVInator.
-
-Run the [example](asian_payoff.py) from the repository root. It uses Python 3.11.8 and the standard library. The supplied spots are `[100, 110, 140]`, with strike 100, continuously compounded annual rate 0.05, and maturity one year. The endpoint half weights give a weighted sum of 230 across two intervals.
+The Mac checkout was verified with Python 3.11.8 and NumPy 2.3.1, pinned in [requirements.txt](requirements.txt). Run from the repository root.
 
 ```sh
-python3 asian_payoff.py
+python3 -m venv scratch/.venv
+scratch/.venv/bin/python -m pip install --no-cache-dir -r requirements.txt
+scratch/.venv/bin/python -B gbm.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
+
+The [demo](gbm.py) draws a `(2, 2)` shock matrix with NumPy's PCG64 generator and seed 42. It uses initial spot 100, annual rate 0.07, annual dividend yield 0.03, annualized volatility 0.20, and maturity 0.50 years. The `(2, 3)` spot matrix has one row per path and columns at times 0, 0.25, and 0.50 years.
 
 ```text
-Trapezoidal average = 115
-Discounted payoff = 14.26844137
+[[100.00000000 103.61083341  93.84490599]
+ [100.00000000 108.33359462 119.61422555]]
 ```
 
-`python3 -B -m unittest discover -s tests -v` passed all five [checks](tests/test_asian_payoff.py). They cover the example, the constant path, the zero-payoff path, empty and single-observation paths, and a single interval with half-year discounting. Nonzero payoff checks use an absolute tolerance of `1e-12` price units.
+All 12 tests passed. The [GBM checks](tests/test_gbm.py) match `[100, 111.07106104, 101.00501671]` for shocks `[+1, -1]` and `[100, 101.00501671, 102.02013400]` for zero volatility. These rounded paths come from the analytical log returns. Tests compare unrounded values with an absolute tolerance of `1e-12` price units, verify that batched rows match separately evaluated paths, and check same-seed replay and input validation.
 
 ## Next step
 
-**P10-02 · Simulate exact GBM grid nodes.** Run a small seeded simulation and check the exact transition on supplied normal increments and the zero-volatility path. See the [roadmap](ROADMAP.md).
+**P10-03 · Estimate a price by plain Monte Carlo.** Combine simulated paths and discounted payoffs into a sample mean, standard error, and approximate 95% sampling interval. See the [roadmap](ROADMAP.md).
