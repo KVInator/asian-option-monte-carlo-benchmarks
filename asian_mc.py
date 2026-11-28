@@ -73,11 +73,16 @@ class PlainAsianMonteCarlo:
         return MonteCarloEstimate.from_discounted_payoffs(payoffs)
 
 
-def main() -> None:
+def base_case_pricer() -> PlainAsianMonteCarlo:
+    """Build the roadmap's at-the-money benchmark pricer."""
     model = RiskNeutralGBM(
         initial_spot=100, rate=0.05, dividend_yield=0.02, volatility=0.20, maturity=1
     )
-    pricer = PlainAsianMonteCarlo(model=model, strike=100)
+    return PlainAsianMonteCarlo(model=model, strike=100)
+
+
+def main() -> None:
+    pricer = base_case_pricer()
     n_paths = 16_384
     n_intervals = 64
     rng = np.random.Generator(np.random.PCG64(42))

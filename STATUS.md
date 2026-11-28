@@ -1,38 +1,27 @@
 # Current checkpoint
 
-## P10-03 · Estimate an Asian call price by plain Monte Carlo
+## P10-04 · Vary the path count on a fixed grid
 
-Verified in the existing Mac `scratch/.venv` with Python 3.11.8 and NumPy 2.3.1. Run commands from the repository root.
-
-### One-time setup for a new checkout
+Run from the repository root with the existing Mac virtual environment. The pilot ran on a MacBook Pro with Apple M2, macOS 27.2.1, Python 3.11.8, and NumPy 2.3.1.
 
 ```sh
-python3 -m venv scratch/.venv
-scratch/.venv/bin/python -m pip install --no-cache-dir -r requirements.txt
+scratch/.venv/bin/python -B fixed_grid_pilot.py
 ```
 
-### Demo and tests with the existing environment
+The [pilot](fixed_grid_pilot.py) uses the P10-03 base case with spot and strike 100, maturity one year, rate 0.05, dividend yield 0.02, and volatility 0.20. It runs 16 replications per path count on a 64-interval trapezoidal grid. Each path has 64 transitions. `perf_counter` measures wall time for the estimate call, including shock generation, simulation, payoff evaluation, and payoff statistics. Generator setup, CSV writing, and summary reporting run outside the timer.
 
-```sh
-scratch/.venv/bin/python -B asian_mc.py
-scratch/.venv/bin/python -B -m unittest discover -s tests -v
-```
+The local results are in [scratch/runs/p10-04-fixed-grid.csv](scratch/runs/p10-04-fixed-grid.csv). Root `SeedSequence(104)` spawned one child sequence per PCG64 stream in ascending path-count order, then 1-based replication order. Each row records the root seed and a JSON spawn key. For replay, pass the seed and key tuple to `SeedSequence` and initialize `PCG64` from it.
 
-The [demo](asian_mc.py) uses spot and strike 100, maturity one year, annual rate 0.05, annual dividend yield 0.02, annualized volatility 0.20, and PCG64 seed 42. The reported interval is the sample mean plus or minus 1.96 standard errors for the price on the 64-interval trapezoidal grid.
+| Paths | Mean price | Estimate SD | RMS SE | Median seconds |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 5.177246 | 0.208212 | 0.237472 | 0.002983 |
+| 4,096 | 5.186923 | 0.090789 | 0.118536 | 0.012077 |
+| 16,384 | 5.181180 | 0.082603 | 0.058975 | 0.048559 |
 
-```text
-Paths = 16,384
-Time intervals = 64
-Price = 5.13332146
-Sample standard deviation = 7.56785049
-Standard error = 0.05912383
-Approximate 95% sampling interval for the fixed-grid price = [5.01743875, 5.24920417]
-```
+Each quadrupling should halve sampling dispersion for the fixed-grid price. RMS SE fell by factors of 2.00 and 2.01. Across-replication sample SD fell by 2.29 and 1.10, with sampling variability from 16 estimates per count. Median compute time rose by factors of 4.05 and 4.02 on this pilot run.
 
-All 17 tests passed. The hand calculation for `[0, 2, 4, 6]` verified mean 3, sample variance `20/3`, standard error `sqrt(5/3)`, and both interval bounds. The constant-spot Asian check used 32 paths, 64 intervals, and PCG64 seed 44. It matched `9.51229424500714` with zero sampling error to an absolute tolerance of `1e-12` price units.
-
-The [European terminal-payoff test](tests/test_asian_mc.py) used the demo model and grid, 65,536 paths, and PCG64 seed 43. The estimate was `9.29812531` with standard error `0.05435820`, or `+1.3084` standard errors from the Black–Scholes reference `9.22700550815404`. The check passed the four-standard-error threshold.
+All 18 tests passed with `scratch/.venv/bin/python -B -m unittest discover -s tests -v`. The [fixture](tests/test_fixed_grid_pilot.py) checked mean 3, sample SD 2, RMS SE `sqrt(3)/10`, and median 4 seconds. All 48 CSV rows had distinct child streams, and replay from the recorded seeds reproduced every price and standard error exactly.
 
 ## Next step
 
-**P10-04 · Vary the path count on a fixed grid.** Run repeated plain Monte Carlo estimates and compare empirical dispersion and reported standard errors across path counts. See the [roadmap](ROADMAP.md).
+**P10-05 · Paired grid refinement.** Reuse common simulated paths across grids and measure signed adjacent-grid payoff differences with paired sampling intervals. See the [roadmap](ROADMAP.md).
