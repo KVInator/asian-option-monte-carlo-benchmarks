@@ -279,3 +279,57 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 Results and stream keys are in `scratch/runs/p10-10-levels.csv` and `scratch/runs/p10-10-summary.csv`. All 42 tests passed. Checks covered pathwise telescoping, the count and SE formulas, and the zero-variance floor. A replay using the recorded keys and summed coarse shocks reproduced the saved statistics and verified the transition counts.
+
+## Matched ATM price accuracy and cost
+
+All four methods target the base-case 256-interval price. The frozen configurations are plain MC with 8,192, 32,768, 131,072 and 262,144 paths, and geometric control with 16, 32, 128 and 512 evaluation paths. Each controlled quote fits its coefficient on 256 independent paths and evaluates the exact 256-interval geometric expectation. Scrambled Sobol uses 256, 1,024, 4,096 and 16,384 points. MLMC uses sampling SE targets 0.080, 0.040, 0.020 and 0.010 with levels from 8 to 256, 2,048 independent pilot paths per level and the 256-sample floor.
+
+The experiment draws 32 independent quotes at each configuration and interleaves all 512 in a seeded random order. Starting at `SeedSequence(111)`, the PCG64 groups are `(0,)` for scored quotes, `(1,)` for one untimed warm-up per configuration, `(2,)` for order, `(3,)` for bootstrap and `(4,)` for the direct audit. For zero-based configuration and replication indices $i$ and $j$, the quote key is `(0, i, j)`. The control fit and evaluation, or MLMC allocation and production, use child keys 0 and 1 under that quote. Each MLMC child has six independent level streams. The evidence records quote, warm-up, order, bootstrap and audit keys.
+
+One-shot wall time starts before method-specific setup and ends when a price is available. It includes the control fit, scramble setup and inverse normal transform, and MLMC sampling and allocation. The shared pricer, P10-07 reference construction, independent direct audit, warm-ups, bootstrap and file writes are outside quote time. Transition counts sum the actual fine-grid GBM steps, including fit and allocation paths. Sample work uses batches of at most 4,096 rows. A Sobol quote uses consecutive blocks from a single sampler, which reproduce the complete power-of-two net before the midpoint transform. A seeded check matches the unbatched shocks exactly. [SciPy's power-of-two Sobol draw](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.qmc.Sobol.random_base2.html)
+
+### Accuracy and selection
+
+The benchmark reads the main P10-07 256-interval price of **5.179607625056292** and its interval **[5.178507319, 5.180707931]** from the generated reference CSV. For quote prices $Q_j$ and reference center $R$, the point RMSE is $\sqrt{\sum_j (Q_j-R)^2/32}$. The score uses 10,000 bootstrap resamples of 32 complete quotes with replacement. The eligibility screen adds the reference interval's sampling half-width **0.001100306** to the one-sided 95th percentile of bootstrapped RMSE.
+
+The reference term is motivated by the triangle inequality. Moving the center by $\delta$ changes the RMS distance by at most $|\delta|$. This gives a practical screen using finite-sample bootstrap and reference estimates with approximate uncertainty. The reference error is shared across configurations. A configuration qualifies when its screen is at or below the target. A failing screen is flagged as unresolved when the point RMSE or the fifth bootstrap percentile less the reference half-width reaches the target.
+
+The selected configuration has the lowest observed median among the eligible candidates. Timing spread is the interquartile range of quote times. Eligible configurations with overlapping 95% bootstrap intervals for the median are flagged as close to the selected one. Sensitivity scoring reuses the same bootstrap draws with the main P10-07 1,024-interval price **5.179616729709208** and its own half-width.
+
+### Measured results
+
+| Method | Quote budget | RMSE | Screen | RMSE using 1,024 | Median ms [IQR] |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Plain MC | 8,192 | 0.073930 | 0.089505 | 0.073929 | 29.110 [28.907, 29.378] |
+| Plain MC | 32,768 | 0.036490 | 0.043838 | 0.036488 | 116.801 [115.941, 118.013] |
+| Plain MC | 131,072 | 0.021144 | 0.025272 | 0.021142 | 470.095 [467.324, 494.604] |
+| Plain MC | 262,144 | 0.015093 | 0.018132 | 0.015093 | 937.001 [931.556, 977.224] |
+| Geometric control | 16 | 0.048270 | 0.057758 | 0.048272 | 1.512 [1.407, 1.658] |
+| Geometric control | 32 | 0.030169 | 0.037691 | 0.030173 | 1.578 [1.484, 1.664] |
+| Geometric control | 128 | 0.019095 | 0.024058 | 0.019095 | 1.940 [1.793, 2.003] |
+| Geometric control | 512 | 0.008056 | 0.010813 | 0.008055 | 3.589 [3.504, 3.719] |
+| Scrambled Sobol | 256 | 0.247410 | 0.301764 | 0.247410 | 6.543 [6.351, 6.663] |
+| Scrambled Sobol | 1,024 | 0.071718 | 0.085914 | 0.071719 | 10.937 [10.686, 11.069] |
+| Scrambled Sobol | 4,096 | 0.026263 | 0.032002 | 0.026265 | 28.259 [28.000, 28.749] |
+| Scrambled Sobol | 16,384 | 0.010846 | 0.013929 | 0.010846 | 97.321 [96.706, 98.588] |
+| MLMC | SE 0.080 | 0.094189 | 0.117591 | 0.094189 | 18.966 [18.513, 19.131] |
+| MLMC | SE 0.040 | 0.043981 | 0.054736 | 0.043981 | 23.293 [22.949, 23.630] |
+| MLMC | SE 0.020 | 0.020564 | 0.024912 | 0.020564 | 43.004 [41.831, 43.641] |
+| MLMC | SE 0.010 | 0.008800 | 0.011455 | 0.008799 | 123.937 [116.669, 131.661] |
+
+Geometric control with 16, 32 and 128 evaluation paths had the smallest eligible median at targets 0.10, 0.05 and 0.025, respectively. At 0.10, the 16- and 32-path median intervals overlap at the precision of this run (1.425–1.573 ms and 1.509–1.638 ms). At 0.05, the 16-path point RMSE is below the target and its screen is above it. The same pattern occurs for plain MC at 131,072 paths against 0.025. The tolerance CSV lists all unresolved configurations. The 1,024-interval reference moved point RMSE by at most **0.00000433** and yielded the same eligible sets and selections. These comparisons leave continuous-averaging bias as a separate issue. [Executed error–cost notebook](../notebooks/price_error_cost.ipynb)
+
+On the separate audit, MLMC at the 0.020 SE target gave 5.18716181 with realized SE 0.02029831. Independent plain MC on 131,072 paths gave 5.19256849 with SE 0.02092411. The difference was −0.00540668, or −0.1855 combined SEs, within the three-SE diagnostic threshold. The sum of timed quotes was 62.846 s on macOS 27.2.1 arm64 with Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The separate audit took 0.518 s.
+
+### Reproduction
+
+Generate the shared reference before running the comparison. The smoke command uses root seed 11101, three quotes on the first configuration of each method and batches of 512. Its files live in `scratch/runs/p10-11-smoke/`. The 12 smoke quotes replayed exactly and the scored matrix proceeded as specified.
+
+```sh
+scratch/.venv/bin/python -B reference_experiment.py
+scratch/.venv/bin/python -B price_error_cost.py --smoke
+scratch/.venv/bin/python -B price_error_cost.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The full run writes `p10-11-quotes.csv`, `p10-11-summary.csv`, `p10-11-tolerances.csv` and `p10-11-audit.csv` under `scratch/runs/`. All 45 tests passed. The full CSV check reproduced the scores and replayed one price and transition count per configuration. The notebook uses the pinned notebook dependencies and these four-method results.

@@ -2,6 +2,18 @@
 
 How much computation does it take to estimate the price or spot delta of a continuously averaged arithmetic Asian call to a stated tolerance? The benchmark starts with risk-neutral geometric Brownian motion (GBM). It compares simulation methods on the same contract and tracks two sources of numerical error: sampling uncertainty and the bias from approximating the time average on a grid.
 
+## Matched ATM price comparison
+
+On the 256-interval base case, geometric control gave the fastest observed eligible median at each RMSE target. Every quote includes a fresh 256-path coefficient fit. Each row uses 32 independent quotes on macOS arm64.
+
+| RMSE target | Evaluation paths | Point RMSE | Eligibility screen | Median quote (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.10 | 16 | 0.04827 | 0.05776 | 1.512 |
+| 0.05 | 32 | 0.03017 | 0.03769 | 1.578 |
+| 0.025 | 128 | 0.01910 | 0.02406 | 1.940 |
+
+At 0.10 the 16- and 32-path timings were close. The finer reference gave the same selections. The plot and tolerance table cover plain MC, geometric control, scrambled Sobol and MLMC. [Executed comparison notebook](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-atm-price-accuracy-and-cost)
+
 ## Plain Monte Carlo baseline
 
 The base case is an at-the-money call with spot and strike 100, one-year maturity, a 5% continuously compounded risk-free rate, a 2% dividend yield and 20% annualized volatility. The simulator samples exact GBM values at grid nodes and uses the trapezoidal rule for the arithmetic average.

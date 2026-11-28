@@ -1,10 +1,10 @@
 """Compare sampling dispersion and compute time on one arithmetic Asian grid."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
-from math import sqrt
+from math import fsum, sqrt
 from pathlib import Path
 from statistics import fmean, median, stdev
 from time import perf_counter
@@ -34,13 +34,32 @@ class SamplingMethod(StrEnum):
         self, rng: np.random.Generator, *, n_paths: int, n_intervals: int
     ) -> NDArray[np.float64]:
         """Draw a (paths, intervals) matrix of shocks in chronological order."""
-        if self is SamplingMethod.PLAIN_MC:
-            return rng.standard_normal((n_paths, n_intervals))
+        return next(self.shock_batches(
+            rng, n_paths=n_paths, n_intervals=n_intervals, batch_size=n_paths
+        ))
 
-        if not 1 <= n_paths <= 2**SOBOL_BITS or n_paths & (n_paths - 1):
+    def shock_batches(
+        self, rng: np.random.Generator, *, n_paths: int, n_intervals: int, batch_size: int
+    ) -> Iterator[NDArray[np.float64]]:
+        """Draw contiguous row batches from one sampling design."""
+        if min(n_paths, n_intervals, batch_size) < 1:
+            raise ValueError("Use positive path, interval and batch counts.")
+        if self is SamplingMethod.PLAIN_MC:
+            for start in range(0, n_paths, batch_size):
+                yield rng.standard_normal((min(batch_size, n_paths - start), n_intervals))
+            return
+
+        if n_paths > 2**SOBOL_BITS or n_paths & (n_paths - 1):
             raise ValueError("Sobol path count must be a power of two up to 2**30.")
         sampler = qmc.Sobol(d=n_intervals, scramble=True, bits=SOBOL_BITS, rng=rng)
-        return midpoint_normal_shocks(sampler.random_base2(n_paths.bit_length() - 1))
+        if batch_size >= n_paths:
+            yield midpoint_normal_shocks(sampler.random_base2(n_paths.bit_length() - 1))
+            return
+
+        # Consecutive blocks from the same sampler partition its first n_paths points.
+        block_size = 1 << (batch_size.bit_length() - 1)
+        for _ in range(n_paths // block_size):
+            yield midpoint_normal_shocks(sampler.random(n=block_size))
 
 
 def replication_generator(root_seed: int, spawn_key: tuple[int, ...]) -> np.random.Generator:
@@ -57,11 +76,16 @@ def replication_price(
     n_intervals: int,
     root_seed: int,
     spawn_key: tuple[int, ...],
+    batch_size: int | None = None,
 ) -> float:
     """Return one fixed-grid price using the specified sampling design and seed."""
     rng = replication_generator(root_seed, spawn_key)
-    shocks = method.normal_shocks(rng, n_paths=n_paths, n_intervals=n_intervals)
-    return float(pricer.discounted_payoffs_from_shocks(shocks).mean())
+    if batch_size is None:
+        batch_size = n_paths
+    batches = method.shock_batches(
+        rng, n_paths=n_paths, n_intervals=n_intervals, batch_size=batch_size
+    )
+    return fsum(pricer.discounted_payoffs_from_shocks(shocks).sum() for shocks in batches) / n_paths
 
 
 @dataclass(frozen=True)

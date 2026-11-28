@@ -90,6 +90,23 @@ class MultilevelRun:
 
 
 @dataclass(frozen=True)
+class DirectComparison:
+    difference: float
+    combined_se: float
+    discrepancy_se: float | None
+    needs_diagnosis: bool
+
+    @classmethod
+    def compare(cls, mlmc: MultilevelRun, direct: MonteCarloEstimate) -> "DirectComparison":
+        difference = mlmc.price - direct.price
+        combined_se = hypot(mlmc.realized_se, direct.standard_error)
+        return cls(
+            difference, combined_se, difference / combined_se if combined_se > 0 else None,
+            abs(difference) > 3 * combined_se,
+        )
+
+
+@dataclass(frozen=True)
 class MultilevelMonteCarlo:
     pricer: PlainAsianMonteCarlo
     interval_counts: tuple[int, ...]
@@ -161,10 +178,7 @@ def report(
     realized_se = run.realized_se
     predicted_se = run.predicted_se
     lower, upper = normal_sampling_interval_95(price, realized_se)
-    signed_difference = price - direct.estimate.price
-    combined_se = hypot(realized_se, direct.estimate.standard_error)
-    discrepancy = signed_difference / combined_se if combined_se > 0 else None
-    needs_diagnosis = abs(signed_difference) > 3 * combined_se
+    comparison = DirectComparison.compare(run, direct.estimate)
     last = run.production[-1].estimate
     last_lower, last_upper = last.sampling_interval_95
     pilot_transitions = sum(level.transitions for level in run.pilot)
@@ -177,8 +191,9 @@ def report(
         direct_spawn_key=json.dumps(direct.spawn_key), direct_paths=direct.n_paths,
         direct_intervals=direct.fine_intervals, direct_price=direct.estimate.price,
         direct_se=direct.estimate.standard_error, direct_seconds=direct_seconds,
-        direct_transitions=direct.transitions, mlmc_minus_direct=signed_difference,
-        combined_se=combined_se, discrepancy_se=discrepancy, needs_diagnosis=needs_diagnosis,
+        direct_transitions=direct.transitions, mlmc_minus_direct=comparison.difference,
+        combined_se=comparison.combined_se, discrepancy_se=comparison.discrepancy_se,
+        needs_diagnosis=comparison.needs_diagnosis,
         last_correction_mean=last.price, last_correction_se=last.standard_error,
         last_correction_lower=last_lower, last_correction_upper=last_upper,
     )
@@ -204,10 +219,12 @@ def report(
     print(f"Predicted SE = {predicted_se:.8f}, realized SE = {realized_se:.8f}, "
           f"sampling SE target {eps:.3f} {target}")
     print(f"Direct price = {direct.estimate.price:.8f}, SE = {direct.estimate.standard_error:.8f}")
-    print(f"MLMC minus direct = {signed_difference:+.8f}, combined SE = {combined_se:.8f}")
+    print(f"MLMC minus direct = {comparison.difference:+.8f}, "
+          f"combined SE = {comparison.combined_se:.8f}")
+    discrepancy = comparison.discrepancy_se
     discrepancy_text = f"{discrepancy:+.4f}" if discrepancy is not None else "undefined"
     print(f"Discrepancy in combined SE units = {discrepancy_text}. "
-          f"Above three combined SEs in absolute value = {needs_diagnosis}")
+          f"Above three combined SEs in absolute value = {comparison.needs_diagnosis}")
     print(f"Last correction = {last.price:+.8f}, SE = {last.standard_error:.8f}, "
           f"approximate 95% interval [{last_lower:+.8f}, {last_upper:+.8f}]")
     print(f"Allocation pilot including allocation = {run.pilot_seconds:.6f} s, "

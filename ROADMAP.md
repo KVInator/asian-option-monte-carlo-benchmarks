@@ -49,7 +49,7 @@ Each milestone introduces one calculation or experiment. In each handoff, give t
 | **P10-08** | Does a scrambled Sobol design reduce sampling noise at a fixed grid? Use powers-of-two point counts and independent scrambles. | Repeated scramble means, uncertainty from between-scramble variation, and a matched fixed-grid comparison against MC. The whole scramble is the unit of replication. |
 | **P10-09** | Why is the difference of two coupled payoffs easier to estimate? Estimate variance and work across a few coarse–fine levels using the nested-path construction. | Per-level means, variances, and costs. Compare the observed correction variance with an uncoupled diagnostic on a small matched case. |
 | **P10-10** | How do the level corrections combine? Implement the MLMC telescoping estimator. Start with independently estimated levels and allocate samples from measured level variance and cost. | Reconcile the level sum with a direct fine-grid MC price within sampling uncertainty. Record level sample counts, work, and the grid-bias diagnostic. |
-| **P10-11** | Which method meets the same pricing accuracy most cheaply? Compare repeated estimates with the numerical reference using the agreed experiment matrix. | A price error-versus-cost chart and a table of the cheapest observed eligible configuration per tolerance. Include uncertainty, ties, and unresolved cases. |
+| **P10-11** | Which configuration gives the fastest eligible quote for the ATM price? Compare repeated estimates on the common 256-interval grid. | A price error-versus-cost chart and a table of the fastest observed eligible configuration per tolerance. Include uncertainty, close timings, and unresolved cases. |
 
 ### Delta and release
 
@@ -73,7 +73,9 @@ Maintain a concise README and a methodology and results note with equations, run
 
 At the reference checkpoint, profile the current payoff evaluation and use bounded batches for fine-grid paths. Use a shared vectorized payoff implementation if profiling warrants the change. Check it against the existing scalar fixtures and the recorded seeded baseline. Use the observed sampling and grid errors to choose path counts, grids, and a compute budget before running the final comparisons.
 
-The matched comparison covers the base case and the out-of-the-money case recorded above. A market-input case can follow the GBM comparison as a separately reported extension. Record the valuation date, input sources, and contract conventions before running it. A change in dynamics requires its own reference and validation.
+**Outstanding release item · Out-of-the-money price comparison.** Confirm the proposed strike of 120 and build an independent numerical reference for that contract before running its matched price and cost comparison.
+
+A market-input case can follow the GBM comparison as a separately reported extension. Record the valuation date, input sources, and contract conventions before running it. A change in dynamics requires its own reference and validation.
 
 ## Pace and extensions
 

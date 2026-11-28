@@ -67,6 +67,20 @@ class _PayoffSample:
 
 
 @dataclass(frozen=True)
+class _ControlledSample:
+    fit: FittedControlVariate
+    evaluation: _PayoffSample
+    pilot_spawn_key: tuple[int, ...]
+    evaluation_spawn_key: tuple[int, ...]
+    valuation_seconds: float
+    pilot_sample_seconds: float
+    coefficient_fit_seconds: float
+
+    def adjusted_payoffs(self) -> NDArray[np.float64]:
+        return self.fit.adjust(self.evaluation.arithmetic, self.evaluation.geometric)
+
+
+@dataclass(frozen=True)
 class ControlPilotResult:
     fitted_control: FittedControlVariate
     plain: MonteCarloEstimate
@@ -136,13 +150,13 @@ class GeometricControlPilot:
             del paths
         return _PayoffSample(arithmetic, geometric, common_seconds, geometric_seconds)
 
-    def run(
-        self, *, n_pilot: int, n_evaluation: int, batch_size: int, root_seed: int
-    ) -> ControlPilotResult:
+    def _fit_and_draw(
+        self, *, n_pilot: int, n_evaluation: int, batch_size: int, seed: np.random.SeedSequence
+    ) -> _ControlledSample:
         if min(n_pilot, n_evaluation) < 2 or batch_size < 1:
             raise ValueError("Use at least two paths per phase and a positive batch size.")
         control = GeometricAsianControl(self.pricer.model, self.pricer.strike, self.n_intervals)
-        pilot_seed, evaluation_seed = np.random.SeedSequence(root_seed).spawn(2)
+        pilot_seed, evaluation_seed = seed.spawn(2)
         pilot_rng = np.random.Generator(np.random.PCG64(pilot_seed))
         evaluation_rng = np.random.Generator(np.random.PCG64(evaluation_seed))
 
@@ -160,25 +174,47 @@ class GeometricControlPilot:
         evaluation = self._draw_payoffs(
             control, evaluation_rng, n_paths=n_evaluation, batch_size=batch_size
         )
+        return _ControlledSample(
+            fit, evaluation, pilot_seed.spawn_key, evaluation_seed.spawn_key,
+            valuation_seconds, pilot_sample_seconds, coefficient_fit_seconds,
+        )
+
+    def price(
+        self, *, n_pilot: int, n_evaluation: int, batch_size: int, seed: np.random.SeedSequence
+    ) -> float:
+        """Fit on independent pilot paths and return the controlled evaluation mean."""
+        sample = self._fit_and_draw(
+            n_pilot=n_pilot, n_evaluation=n_evaluation, batch_size=batch_size, seed=seed
+        )
+        return float(sample.adjusted_payoffs().mean())
+
+    def run(
+        self, *, n_pilot: int, n_evaluation: int, batch_size: int, root_seed: int
+    ) -> ControlPilotResult:
+        sample = self._fit_and_draw(
+            n_pilot=n_pilot, n_evaluation=n_evaluation, batch_size=batch_size,
+            seed=np.random.SeedSequence(root_seed),
+        )
+        evaluation = sample.evaluation
         before = perf_counter()
         plain = MonteCarloEstimate.from_discounted_payoffs(evaluation.arithmetic)
         common_seconds = evaluation.common_seconds + (perf_counter() - before)
 
         before = perf_counter()
-        adjusted = fit.adjust(evaluation.arithmetic, evaluation.geometric)
+        adjusted = sample.adjusted_payoffs()
         controlled = MonteCarloEstimate.from_discounted_payoffs(adjusted)
         added_control_seconds = evaluation.geometric_seconds + (perf_counter() - before)
         geometric = MonteCarloEstimate.from_discounted_payoffs(evaluation.geometric)
         return ControlPilotResult(
-            fitted_control=fit,
+            fitted_control=sample.fit,
             plain=plain,
             controlled=controlled,
             geometric=geometric,
-            pilot_spawn_key=pilot_seed.spawn_key,
-            evaluation_spawn_key=evaluation_seed.spawn_key,
-            valuation_seconds=valuation_seconds,
-            pilot_sample_seconds=pilot_sample_seconds,
-            coefficient_fit_seconds=coefficient_fit_seconds,
+            pilot_spawn_key=sample.pilot_spawn_key,
+            evaluation_spawn_key=sample.evaluation_spawn_key,
+            valuation_seconds=sample.valuation_seconds,
+            pilot_sample_seconds=sample.pilot_sample_seconds,
+            coefficient_fit_seconds=sample.coefficient_fit_seconds,
             common_evaluation_seconds=common_seconds,
             added_control_seconds=added_control_seconds,
         )
