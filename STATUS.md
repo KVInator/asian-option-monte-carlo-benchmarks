@@ -1,18 +1,20 @@
 # Current checkpoint
 
-## P10-09 · Coupled grid corrections
+## P10-10 · Fixed-grid multilevel Monte Carlo
 
 Run from the repository root in the existing virtual environment. Verified on macOS arm64 with Python 3.11.8 and NumPy 2.3.1.
 
 ```sh
-scratch/.venv/bin/python -B coupled_grid_pilot.py
+scratch/.venv/bin/python -B mlmc_experiment.py
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The base-case pilot used 32,768 samples per level, batches of 4,096 and independent PCG64 children of `SeedSequence(109)`. From 8 → 16 through 128 → 256, correction variance fell **3.96–4.12× per doubling**. Only 8 → 16 excluded zero in its pointwise 95% sampling interval. In the separate 16,384-row 32 → 64 diagnostic, the uncoupled variance was **8,211.93×** the coupled variance and the mean difference was about one paired SE.
+The 256-interval MLMC estimate was **5.19002671**, with an approximate 95% sampling interval of **[5.15191355, 5.22813986]**. The SE was **0.01991225** predicted and **0.01944549** realized, meeting the 0.020 sampling target. The 131,072-path direct estimate was **5.16111288**. MLMC minus direct was **+1.0143 combined SEs**.
 
-The timer covers batched draws, simulation, payoffs, subtraction and storing observations. Setup, statistics and CSV writing are outside the timer. Results and timings are in `scratch/runs/p10-09-levels.csv` and `scratch/runs/p10-09-diagnostic.csv`. All 39 tests passed, including the summed-shock identity and signed variance fixture. [Methodology and tables](docs/methodology.md#coupled-grid-corrections)
+The last 128 → 256 correction was +0.00086337 with interval [−0.00197643, +0.00370317]. The separate P10-07 256 → 512 interval also spans zero at a finer scale. These checks leave continuous-price bias unresolved.
+
+Pilot, production and direct work took **0.015058 s**, **0.025908 s** and **0.458018 s**, respectively. The per-level counts, timings and `SeedSequence(110)` keys are in `scratch/runs/p10-10-levels.csv` and `scratch/runs/p10-10-summary.csv`. All 42 tests passed and the saved statistics replayed. [Methodology and tables](docs/methodology.md#fixed-grid-multilevel-monte-carlo)
 
 ## Next step
 
-**P10-10 · MLMC telescoping estimator.** Use these level variance and cost measurements to allocate samples and validate the level sum against a direct fine-grid price. See the [roadmap](ROADMAP.md).
+**P10-11 · Matched price accuracy and cost.** Compare repeated estimates against the numerical reference on the agreed experiment matrix. See the [roadmap](ROADMAP.md).

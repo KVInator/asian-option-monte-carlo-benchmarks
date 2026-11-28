@@ -10,6 +10,12 @@ from asian_payoff import FixedStrikeAsianCall
 from gbm import RiskNeutralGBM
 
 
+def normal_sampling_interval_95(mean: float, standard_error: float) -> tuple[float, float]:
+    """Return the approximate 95% interval using a normal critical value."""
+    half_width = 1.96 * standard_error
+    return mean - half_width, mean + half_width
+
+
 @dataclass(frozen=True)
 class MonteCarloEstimate:
     """Sample statistics for independent discounted payoffs or payoff differences."""
@@ -48,8 +54,7 @@ class MonteCarloEstimate:
     @property
     def sampling_interval_95(self) -> tuple[float, float]:
         """Approximate 95% sampling interval for the simulated payoff's mean."""
-        half_width = 1.96 * self.standard_error
-        return self.price - half_width, self.price + half_width
+        return normal_sampling_interval_95(self.price, self.standard_error)
 
 
 @dataclass(frozen=True)

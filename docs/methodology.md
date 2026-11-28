@@ -227,3 +227,55 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 The command writes `scratch/runs/p10-09-levels.csv` and `scratch/runs/p10-09-diagnostic.csv`. All 39 tests passed, and replay with aggregated coarse shocks reproduced the CSV statistics.
+
+## Fixed-grid multilevel Monte Carlo
+
+The experiment estimates the base-case price on 256 intervals. Level zero samples $Y_8$. Each of the five higher levels samples $Y_m-Y_{m/2}$ by subsampling nodes on the same fine path. Taking expectations and adding the terms gives $\mathbb E[Y_{256}]$. The production price sums independent level means, so its sampling variance is the sum of the level-mean variances.
+
+The allocation pilot uses 2,048 observations per level. For pilot sample variance $v_\ell$ and cost proxy $C_\ell$ equal to the fine interval count, the frozen production allocation is
+
+$$
+S=\sum_j\sqrt{v_j C_j},
+\qquad
+N_\ell=\max\!\left(256,\left\lceil S\sqrt{v_\ell/C_\ell}/\epsilon^2\right\rceil\right),
+\qquad \epsilon=0.020.
+$$
+
+The predicted SE uses $\sqrt{\sum_\ell v_\ell/N_\ell}$. The realized SE replaces the pilot variances with the production sample variances $s_\ell^2$. Pilot, production and the independent direct check use PCG64 stream groups from `SeedSequence(110)` with keys `(0,)`, `(1,)` and `(2,)`, respectively. Pilot and production spawn per-level keys `(0, l)` and `(1, l)` for levels 0 through 5. The direct check uses `(2,)` for all 131,072 paths at 256 intervals. All draws are batched at a maximum of 4,096 paths.
+
+| Level grid | Pilot $v_\ell$ | $C_\ell$ | $N_\ell$ | Production mean | Production $s_\ell^2$ | $s_\ell^2/N_\ell$ | Production transitions | Sample s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 61.3499 | 8 | 190,362 | 5.19134494 | 57.6974 | 3.031e-4 | 1,522,896 | 0.019342 |
+| 8 → 16 | 0.222641 | 16 | 8,109 | −0.00088535 | 0.233013 | 2.874e-5 | 129,744 | 0.001682 |
+| 16 → 32 | 0.0580224 | 32 | 2,928 | +0.00326543 | 0.0541934 | 1.851e-5 | 93,696 | 0.001699 |
+| 32 → 64 | 0.0140667 | 64 | 1,020 | +0.00015644 | 0.015386 | 1.508e-5 | 65,280 | 0.001054 |
+| 64 → 128 | 0.00371098 | 128 | 371 | −0.00471814 | 0.00393512 | 1.061e-5 | 47,488 | 0.000680 |
+| 128 → 256 | 0.000806791 | 256 | 256 | +0.00086337 | 0.000537407 | 2.099e-6 | 65,536 | 0.000865 |
+
+The MLMC price was **5.19002671**, with an approximate 95% fixed-grid sampling interval of **[5.15191355, 5.22813986]**. The predicted SE was **0.01991225** and the realized SE was **0.01944549**, meeting the 0.020 sampling target on this run. The level-zero payoff contributed about 80% of the estimated production variance. Another pilot draw can yield different allocations and realized sampling uncertainty.
+
+The direct price was **5.16111288** with SE **0.02084391**. Using the sum of the independent estimator variances, the combined SE was **0.02850606**. The signed MLMC-minus-direct difference was **+0.02891383**, or **+1.0143 combined SEs**, within the three-SE diagnostic threshold.
+
+| Refinement evidence | Mean fine − coarse | SE | Approx. 95% sampling interval |
+| --- | ---: | ---: | --- |
+| P10-10 production, 128 → 256 | +0.00086337 | 0.00144888 | [−0.00197643, +0.00370317] |
+| P10-07 controlled, 256 → 512 | +0.000002698 | 0.000005689 | [−0.000008452, +0.000013848] |
+
+The last production level used the 256-observation floor. Its interval spans zero. P10-07 measures the next doubling with a much tighter interval that also spans zero. These are adjacent-grid comparisons. Residual bias to the continuous price remains a separate uncertainty from the 0.020 sampling SE budget.
+
+| Phase | Simulated transitions | Wall seconds |
+| --- | ---: | ---: |
+| Pilot and allocation | 1,032,192 | 0.015058 |
+| Production | 1,924,640 | 0.025908 |
+| Direct cross-check | 33,554,432 | 0.458018 |
+
+Per-level seconds use the same sampling timer as P10-09. Phase wall times include the samplers' setup and statistics, with the count calculation in the pilot. CSV writes and the final summary follow the timers. Timings are from one run on macOS arm64 with Python 3.11.8 and NumPy 2.3.1.
+
+Run from the repository root in the existing virtual environment.
+
+```sh
+scratch/.venv/bin/python -B mlmc_experiment.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+Results and stream keys are in `scratch/runs/p10-10-levels.csv` and `scratch/runs/p10-10-summary.csv`. All 42 tests passed. Checks covered pathwise telescoping, the count and SE formulas, and the zero-variance floor. A replay using the recorded keys and summed coarse shocks reproduced the saved statistics and verified the transition counts.
