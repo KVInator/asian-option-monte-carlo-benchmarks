@@ -333,3 +333,43 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 The full run writes `p10-11-quotes.csv`, `p10-11-summary.csv`, `p10-11-tolerances.csv` and `p10-11-audit.csv` under `scratch/runs/`. All 45 tests passed. The full CSV check reproduced the scores and replayed one price and transition count per configuration. The notebook uses the pinned notebook dependencies and these four-method results.
+
+## Pathwise spot delta
+
+Hold strike, rates, dividend yield, volatility, maturity and all shocks fixed. Every GBM node, including inception, has the form $S_{t_i}=S_0 M_i$ with $M_i$ independent of the spot input. The trapezoidal average is linear in the nodes, so $A_m=S_0\sum_i w_i M_i$ and $\partial A_m/\partial S_0=A_m/S_0$. The pathwise derivative in price units per unit spot is
+
+$$
+D_{\rm pw}=e^{-rT}\frac{A_m}{S_0}\mathbf 1_{\{A_m>K\}}.
+$$
+
+For positive volatility, conditional on the earlier shocks the final spot is a continuous random variable with positive weight in $A_m$. Thus $\Pr(A_m=K)=0$. The discounted payoff is Lipschitz in spot for each shock row, with bound $e^{-rT}A_m/S_0$ on the absolute difference quotient. This bound has finite expectation under GBM, so dominated convergence permits averaging the pathwise derivatives to obtain the fixed-grid price delta.
+
+The implementation uses strict exercise and returns zero when $A_m=K$. At a deterministic kink, the left derivative is zero and the right derivative is $e^{-rT}A_m/S_0$. The two-sided derivative is undefined and the symmetric bump gives the midpoint of the two slopes.
+
+### Common-shock bump sweep
+
+For an absolute spot bump $h$, scaling the same path average by $(S_0+h)/S_0$ and $(S_0-h)/S_0$ gives the two bumped averages. The existing payoff calculation discounts both call payoffs before taking their difference divided by $2h$. The repricing test separately simulates the bumped GBM spots on the same supplied shocks and compares its deltas and exercise flags with the scaling shortcut.
+
+For the supplied path $[100,97,98]$, the average is 98, below strike 100, and the pathwise delta is zero. A five-unit bump moves the up-side average to 102.9 and the down-side average to 93.1. The central delta is $2.9e^{-0.05}/10\approx0.275857$. [Worked example and sweep notebook](../notebooks/spot_delta.ipynb)
+
+The base case uses 65,536 paths, batches of 4,096 and PCG64 seed 112 on the 256-interval grid. The pathwise estimate is **0.546233424** with sampling SE **0.002060295**. Each bump uses the same paths. Standard errors use the sample standard deviation divided by $\sqrt{65{,}536}$. The paired SE uses the rowwise differences $D_h-D_{\rm pw}$, and the interval is their mean plus or minus 1.96 paired SEs.
+
+| Spot bump | Bump delta | Bump SE | Mean paired gap | Paired SE | Approx. 95% paired interval | Exercise changes |
+| ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 5 | 0.543406112 | 0.001858566 | −2.82731e-3 | 6.24713e-4 | [−4.05175e-3, −1.60287e-3] | 21,842 |
+| 1 | 0.546337404 | 0.002021569 | +1.03980e-4 | 2.79288e-4 | [−4.43424e-4, +6.51385e-4] | 4,460 |
+| 0.1 | 0.546270211 | 0.002056677 | +3.67872e-5 | 8.65940e-5 | [−1.32937e-4, +2.06512e-4] | 417 |
+| 0.01 | 0.546230018 | 0.002059895 | −3.40605e-6 | 2.90383e-5 | [−6.03210e-5, +5.35089e-5] | 46 |
+| 0.001 | 0.546231578 | 0.002060267 | −1.84621e-6 | 6.14738e-6 | [−1.38951e-5, +1.02026e-5] | 4 |
+
+Exercise changes count paths with different strict exercise status at the two bumped spots. Away from a strike crossing, the payoff is linear or flat over the bump, so the two deltas agree path by path up to roundoff. Pairing cancels this shared variation while the absolute estimates still have SE near 0.002 for the smaller bumps. Only the five-unit interval excludes zero. The other gaps change sign and their intervals span zero. At 0.001, four paths switch exercise, which limits the reliability of a normal approximation for the gap. The sweep provides fixed-grid evidence, with finer-grid delta accuracy left for P10-13.
+
+Run from the repository root with the existing virtual environment.
+
+```sh
+scratch/.venv/bin/python -B spot_delta_experiment.py --smoke
+scratch/.venv/bin/python -B spot_delta_experiment.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The full sweep writes `scratch/runs/p10-12-spot-delta.csv`. The 65-path smoke run uses seed 11201 and batches of 16. Explicit bumped repricing reproduced its saved statistics within `5e-11` and matched all exercise counts. All 49 tests passed on macOS arm64 with Python 3.11.8 and NumPy 2.3.1.

@@ -14,6 +14,10 @@ On the 256-interval base case, geometric control gave the fastest observed eligi
 
 At 0.10 the 16- and 32-path timings were close. The finer reference gave the same selections. The plot and tolerance table cover plain MC, geometric control, scrambled Sobol and MLMC. [Executed comparison notebook](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-atm-price-accuracy-and-cost)
 
+## Fixed-grid spot delta
+
+The ATM pathwise delta was **0.546233424** with SE **0.002060295** on 256 intervals. The common-shock sweep resolved a negative gap for the five-unit bump. The smaller paired intervals span zero. [Executed spot delta notebook](notebooks/spot_delta.ipynb) · [Derivation and sweep](docs/methodology.md#pathwise-spot-delta)
+
 ## Plain Monte Carlo baseline
 
 The base case is an at-the-money call with spot and strike 100, one-year maturity, a 5% continuously compounded risk-free rate, a 2% dividend yield and 20% annualized volatility. The simulator samples exact GBM values at grid nodes and uses the trapezoidal rule for the arithmetic average.
