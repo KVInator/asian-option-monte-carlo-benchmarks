@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 from asian_mc import MonteCarloEstimate, PlainAsianMonteCarlo, base_case_pricer
 from geometric_asian import GeometricAsianControl
 from geometric_control_pilot import FittedControlVariate
+from gbm import RiskNeutralGBM
 from pilot_csv import write_csv
 
 
@@ -67,21 +68,28 @@ class ReferenceRun:
         ):
             raise ValueError("Expected increasing, nested positive grid sizes.")
 
-    def _batches(
-        self, pricer: PlainAsianMonteCarlo, controls: Sequence[GeometricAsianControl],
-        seed: np.random.SeedSequence, n_paths: int,
-    ) -> Iterator[tuple[slice, list[tuple[PayoffVector, PayoffVector]]]]:
+    def path_batches(
+        self, model: RiskNeutralGBM, seed: np.random.SeedSequence, n_paths: int,
+    ) -> Iterator[tuple[slice, NDArray[np.float64]]]:
+        """Draw batches at the finest resolution for a single phase."""
         rng = np.random.Generator(np.random.PCG64(seed))
         finest = self.grids[-1]
         for start in range(0, n_paths, self.batch_size):
             size = min(n_paths - start, self.batch_size)
-            paths = pricer.model.paths_from_shocks(rng.standard_normal((size, finest)))
+            yield slice(start, start + size), model.paths_from_shocks(rng.standard_normal((size, finest)))
+
+    def _batches(
+        self, pricer: PlainAsianMonteCarlo, controls: Sequence[GeometricAsianControl],
+        seed: np.random.SeedSequence, n_paths: int,
+    ) -> Iterator[tuple[slice, list[tuple[PayoffVector, PayoffVector]]]]:
+        finest = self.grids[-1]
+        for batch, paths in self.path_batches(pricer.model, seed, n_paths):
             payoffs = []
             for control in controls:
                 nodes = paths[:, :: finest // control.n_intervals]
                 payoffs.append((pricer.discounted_payoffs(nodes), control.discounted_payoffs(nodes)))
             del nodes, paths
-            yield slice(start, start + size), payoffs
+            yield batch, payoffs
 
     def run(
         self, pricer: PlainAsianMonteCarlo, fit_seed: np.random.SeedSequence,

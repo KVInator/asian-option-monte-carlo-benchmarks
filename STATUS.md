@@ -1,22 +1,22 @@
 # Current checkpoint
 
-## P10-12 · Pathwise spot delta
+## P10-13A · Spot-delta references
 
-Run from the repository root with the existing virtual environment.
+Run from the repository root in the existing virtual environment.
 
 ```sh
-scratch/.venv/bin/python -B spot_delta_experiment.py --smoke
-scratch/.venv/bin/python -B spot_delta_experiment.py
+scratch/.venv/bin/python -B delta_reference_experiment.py --smoke
+scratch/.venv/bin/python -B delta_reference_experiment.py
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The 256-interval ATM pathwise delta was **0.546233424** with SE **0.002060295** on 65,536 paths in batches of 4,096 with PCG64 seed 112. The five-unit bump had a negative paired gap of **−0.002827311** with approximate 95% interval **[−0.004051750, −0.001602873]**. The smaller bump intervals span zero. Only four paths switched exercise at 0.001.
+The 256-interval scoring references are **0.550323123** at strike 100 and **0.081830203** at strike 120. The main 1,024-interval candidates are **0.550297792** and **0.081857826**. All six main estimates meet the **0.00025** sampling half-width budget. All four independent estimates miss it. The independent 1,024-grid checks differ from the main estimates by −0.2997 and −0.0999 combined SEs (main minus independent). All paired refinement intervals span zero.
 
-All 49 tests passed on macOS arm64 with Python 3.11.8 and NumPy 2.3.1. Independent bumped repricing reproduced the 65-path smoke statistics within `5e-11` and matched the exercise counts. The sweep is in `scratch/runs/p10-12-spot-delta.csv`. [Derivation and verification](docs/methodology.md#pathwise-spot-delta) · [Executed notebook](notebooks/spot_delta.ipynb)
+The full design kept the requested path counts and used PCG64 seed 113 and batches of 2,048. Smoke replay verified the saved statistics. All 52 tests passed, including central differentiation of the geometric price, deterministic equality and the one-interval arithmetic delta. The reference, refinement and diagnostic CSVs are under `scratch/runs/p10-13a-*.csv`. [Methodology and tables](docs/methodology.md#controlled-spot-delta-references) · [Executed delta notebook](notebooks/spot_delta.ipynb)
 
 ### Re-execute the notebook
 
-Select `scratch/.venv/bin/python` with the [pinned notebook dependencies](notebooks/requirements.txt) and run all cells from a fresh kernel. The terminal run used the `asian-price` kernelspec from P10-11, nbclient 0.8.0, nbformat 5.10.4, ipykernel 7.4.0 and Matplotlib 3.10.8.
+Generate the original fixed-grid sweep with `scratch/.venv/bin/python -B spot_delta_experiment.py` when its CSV needs regenerating. Generate the new reference CSVs with the command above. The notebook ran in a fresh virtual-environment kernel with ipykernel 7.4.0 and Matplotlib 3.10.8. The terminal runner used nbclient 0.8.0 and nbformat 5.10.4.
 
 ```sh
 scratch/.venv/bin/python -B -m ipykernel install --prefix "$PWD/scratch/cache/jupyter" --name asian-price
@@ -37,4 +37,4 @@ PY
 
 ## Next step
 
-**P10-13 · Delta reference and matched comparison.** Establish the fine-grid delta reference and compare the four methods on the matched cases. [Roadmap](ROADMAP.md)
+**P10-13B · Matched delta accuracy and cost.** Compare all four methods at delta RMSE targets 0.010, 0.005, and 0.0025 using the 256-grid ATM and OTM references. The OTM price comparison remains a separate release item. [Roadmap](ROADMAP.md)

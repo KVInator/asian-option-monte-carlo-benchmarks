@@ -373,3 +373,70 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 The full sweep writes `scratch/runs/p10-12-spot-delta.csv`. The 65-path smoke run uses seed 11201 and batches of 16. Explicit bumped repricing reproduced its saved statistics within `5e-11` and matched all exercise counts. All 49 tests passed on macOS arm64 with Python 3.11.8 and NumPy 2.3.1.
+
+## Controlled spot-delta references
+
+For the trapezoidal geometric average $G=e^L$ with $L\sim N(\mu,v)$, holding the shocks fixed gives $\partial G/\partial S_0=G/S_0$. Completing the square multiplies the normal density of $L$ by $e^L$ to yield the density of $N(\mu+v,v)$ times $e^{\mu+v/2}$. Integrating over $L>\log K$ and multiplying by the discounted spot slope gives
+
+$$
+\Delta_{\rm geo}=\frac{e^{-rT}}{S_0}\mathbb E[G\mathbf 1_{\{G>K\}}]
+=\frac{e^{-rT+\mu+v/2}}{S_0}
+   \Phi\!\left(\frac{\mu+v-\log K}{\sqrt v}\right),\qquad v>0.
+$$
+
+At $v=0$ the same truncated moment is $G\mathbf 1_{\{G>K\}}$ with deterministic $G$. Equality uses the left derivative, zero. The geometric price and delta share the truncated moment in the implementation, and both averages use the same trapezoidal nodes and weights.
+
+For each strike and grid, the pilot estimates $\widehat\beta=\operatorname{Cov}(D_{\rm arith},D_{\rm geo})/\operatorname{Var}(D_{\rm geo})$. Evaluation averages $D_{\rm arith}-\widehat\beta(D_{\rm geo}-\Delta_{\rm geo})$ with the coefficient frozen. Both strikes reuse the same simulated paths in each phase. The paired corrections subtract the coarse controlled observation from the fine controlled observation on each row, using the corresponding exact control expectation and fitted coefficient on each grid.
+
+The predeclared comparison targets for P10-13B are **0.010, 0.005, and 0.0025** in delta RMSE. The reference sampling half-width budget is **0.00025**. The main 256-interval estimates supply the fixed-grid scoring references and the main 1,024-interval estimates are the fine-grid candidates.
+
+| Run | Nested intervals | Fit paths | Evaluation paths | PCG64 fit / evaluation keys |
+| --- | --- | ---: | ---: | --- |
+| Main | 256, 512, 1,024 | 16,384 | 1,048,576 | (0,) / (1,) |
+| Independent | 1,024, 2,048 | 16,384 | 262,144 | (2,) / (3,) |
+
+The full run uses `SeedSequence(113)` and batches of at most 2,048 paths. Node subsampling includes inception and expiry. The pilot retains delta vectors for coefficient fitting. Evaluation merges per-batch counts, means, and centered sums of squares and releases each path batch. The smoke run used seed 11301, 512 fit paths and 4,097 / 2,049 evaluation paths. Its peak memory was about 302 MiB and the full run kept the requested counts.
+
+The exact geometric delta agreed with the central derivative of the exact geometric price at both strikes and four grid sizes. For one interval, $A=(S_0+S_T)/2$ exercises at $S_T>H=2K-S_0$. When $H>0$, let $d_2=[\log(S_0/H)+(r-q-\sigma^2/2)T]/(\sigma\sqrt T)$ and $d_1=d_2+\sigma\sqrt T$. The analytical delta is
+
+$$
+\tfrac12 e^{-rT}\Phi(d_2)+\tfrac12 e^{-qT}\Phi(d_1).
+$$
+
+The first term comes from the initial spot's direct contribution to the average. Numerical integration of the one-interval pathwise implementation agreed with the formula at both strikes.
+
+| Run | Strike | Intervals | Delta | SE | Approx. 95% sampling interval | Half-width | Variance ratio | Budget |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
+| Main | 100 | 256 | 0.550323123 | 0.000076412 | [0.550173356, 0.550472889] | 0.000149767 | 45.46 | Met |
+| Main | 100 | 512 | 0.550294252 | 0.000076243 | [0.550144816, 0.550443687] | 0.000149436 | 45.66 | Met |
+| Main | 100 | 1024 | 0.550297792 | 0.000076264 | [0.550148315, 0.550447268] | 0.000149477 | 45.64 | Met |
+| Main | 120 | 256 | 0.081830203 | 0.000083384 | [0.081666770, 0.081993635] | 0.000163433 | 12.68 | Met |
+| Main | 120 | 512 | 0.081842522 | 0.000083461 | [0.081678939, 0.082006105] | 0.000163583 | 12.66 | Met |
+| Main | 120 | 1024 | 0.081857826 | 0.000083560 | [0.081694049, 0.082021603] | 0.000163777 | 12.63 | Met |
+| Independent | 100 | 1024 | 0.550349096 | 0.000153237 | [0.550048752, 0.550649440] | 0.000300344 | 45.18 | Missed |
+| Independent | 100 | 2048 | 0.550342090 | 0.000153151 | [0.550041915, 0.550642266] | 0.000300175 | 45.23 | Missed |
+| Independent | 120 | 1024 | 0.081876511 | 0.000167417 | [0.081548374, 0.082204648] | 0.000328137 | 12.40 | Missed |
+| Independent | 120 | 2048 | 0.081880901 | 0.000167476 | [0.081552648, 0.082209154] | 0.000328253 | 12.39 | Missed |
+
+The variance ratio is the plain evaluation variance divided by the controlled evaluation variance on the same paths. The main run meets the budget at both strikes on all three grids. All four independent estimates miss it, with half-widths near 0.00030 for strike 100 and 0.00033 for strike 120. At 1,024 intervals, the main minus independent discrepancies are **−0.2997** and **−0.0999** combined SEs, respectively. Independence gives the combined SE as the square root of the sum of the squared SEs.
+
+| Run | Strike | Grid change | Mean fine − coarse | Paired SE | Approx. 95% paired interval |
+| --- | ---: | --- | ---: | ---: | --- |
+| Main | 100 | 256 → 512 | -2.887089e-05 | 3.051352e-05 | [-8.867738e-05, +3.093561e-05] |
+| Main | 100 | 512 → 1024 | +3.539962e-06 | 2.122089e-05 | [-3.805298e-05, +4.513290e-05] |
+| Main | 120 | 256 → 512 | +1.231937e-05 | 2.035218e-05 | [-2.757090e-05, +5.220963e-05] |
+| Main | 120 | 512 → 1024 | +1.530407e-05 | 1.351872e-05 | [-1.119263e-05, +4.180077e-05] |
+| Independent | 100 | 1024 → 2048 | -7.005500e-06 | 3.153455e-05 | [-6.881321e-05, +5.480221e-05] |
+| Independent | 120 | 1024 → 2048 | +4.390544e-06 | 2.264259e-05 | [-3.998894e-05, +4.877003e-05] |
+
+All six paired intervals span zero. These observations quantify sensitivity to the tested grid changes. The remaining bias relative to continuous averaging is unresolved.
+
+Run from the repository root in the existing virtual environment.
+
+```sh
+scratch/.venv/bin/python -B delta_reference_experiment.py --smoke
+scratch/.venv/bin/python -B delta_reference_experiment.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+On macOS arm64 with Python 3.11.8 and NumPy 2.3.1, the main fit and evaluation took 0.411 and 25.972 seconds. The independent phases took 0.878 and 12.661 seconds. The full run writes `p10-13a-references.csv`, `p10-13a-refinements.csv`, and `p10-13a-diagnostics.csv` under `scratch/runs/`. Smoke replay reproduced all controlled statistics and paired corrections. All 52 tests passed. [Executed delta notebook](../notebooks/spot_delta.ipynb)

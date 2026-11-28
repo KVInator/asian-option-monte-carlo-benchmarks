@@ -56,7 +56,8 @@ Each milestone introduces one calculation or experiment. In each handoff, give t
 | ID | Question and runnable increment | Completion evidence |
 | --- | --- | --- |
 | **P10-12** | How does averaging affect spot delta? Implement the pathwise derivative under GBM and cross-check against a central common-random-number bump over a small bump-size sweep. | A reproducible delta estimate and a bump-sweep table showing the effect of bump size and sampling noise. |
-| **P10-13** | Do the price conclusions carry over to delta? Establish a delta reference and run matched delta comparisons, including the proposed out-of-the-money case. | A delta error-versus-cost chart, a tolerance table, and an explanation of any change in the observed ordering. |
+| **P10-13A** | How precisely can the ATM and OTM deltas be resolved? Estimate controlled delta references using the 256-interval scoring grid and a separate fine-grid check. | Per-strike sampling intervals and budget outcomes, paired refinements, and an independent 1,024-interval check. |
+| **P10-13B** | Do the price conclusions carry over to delta? Compare all four methods on the matched ATM and OTM cases using the fixed-grid references. | A delta error-versus-cost chart, tolerance outcomes, and an explanation of observed differences using the 0.010, 0.005, and 0.0025 delta RMSE targets. |
 | **P10-14** | What can a reviewer reproduce and conclude? Run the documented release configuration from a clean checkout. | Passing checks, retained reproducible evidence, and a concise methodology and findings report. Claims name the tested cases, error and cost metrics, and uncertainty. |
 
 ## Experiment design
