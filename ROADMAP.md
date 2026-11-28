@@ -67,6 +67,14 @@ Each milestone introduces one calculation or experiment. In each handoff, give t
 - **Matched error–cost runs.** Use the same contract, inputs, accuracy definitions, and reference for each comparison. Tune on pilot streams. Evaluate with independent streams. Record seed derivation, level or grid sizes, point counts, repetitions, cost units, and environment. Include any calibration or allocation work a method needs to hit the target and state how it was timed.
 - **Decision rule.** Evaluate the grid choice and sampling budget together when judging continuous-contract accuracy. Report reference uncertainty alongside repeated-run error and flag rankings that depend on the reference or sit within measurement uncertainty. Explain results for tested tolerances and cases.
 
+## Research artifacts and scale
+
+Maintain a concise README and a methodology and results note with equations, run settings, measured tables, and interpretation. The baseline notebook plots the two plain Monte Carlo pilots. Extend the research outputs at the reference, price-comparison, and delta-comparison checkpoints. Notebook calculations use the project implementations or their generated CSVs.
+
+At the reference checkpoint, profile the current payoff evaluation and use bounded batches for fine-grid paths. Use a shared vectorized payoff implementation if profiling warrants the change. Check it against the existing scalar fixtures and the recorded seeded baseline. Use the observed sampling and grid errors to choose path counts, grids, and a compute budget before running the final comparisons.
+
+The matched comparison covers the base case and the out-of-the-money case recorded above. A market-input case can follow the GBM comparison as a separately reported extension. Record the valuation date, input sources, and contract conventions before running it. A change in dynamics requires its own reference and validation.
+
 ## Pace and extensions
 
 Treat the first three runnable steps as short separate sessions. Allow a session each for the two pilots and revisit the work budget once their run times are known. Reference construction, MLMC allocation, and the two final comparisons may each need a second session. Separate machine runtime from hands-on work.

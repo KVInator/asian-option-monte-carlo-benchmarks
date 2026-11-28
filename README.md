@@ -1,11 +1,37 @@
 # Asian Option Simulation Benchmarks
 
-How much computation does it take to estimate a continuously averaged arithmetic Asian call’s price or spot delta to a stated tolerance? This project studies that question under geometric Brownian motion with plain Monte Carlo, geometric control-variate Monte Carlo, randomized quasi-Monte Carlo, and multilevel Monte Carlo.
+How much computation does it take to estimate the price or spot delta of a continuously averaged arithmetic Asian call to a stated tolerance? The benchmark starts with risk-neutral geometric Brownian motion (GBM). It compares simulation methods on the same contract and tracks two sources of numerical error: sampling uncertainty and the bias from approximating the time average on a grid.
 
-The study starts with one at-the-money call. It measures sampling uncertainty and time-grid bias before comparing estimators at matched accuracy. A second strike tests whether conclusions from the base case extend to an out-of-the-money option.
+## Plain Monte Carlo baseline
 
-- [Current checkpoint](STATUS.md) records the active step and verified evidence.
-- [Research roadmap](ROADMAP.md) defines the scope, sequence, and completion checks.
-- [Repository instructions](AGENTS.md) govern how to resume, implement, and verify each step.
+The base case is an at-the-money call with spot and strike 100, one-year maturity, a 5% continuously compounded risk-free rate, a 2% dividend yield and 20% annualized volatility. The simulator samples exact GBM values at grid nodes and uses the trapezoidal rule for the arithmetic average.
 
-The initial checkpoint establishes the research plan. The first numerical exercise evaluates the discounted payoff of a supplied deterministic path.
+| Experiment | Result | Interpretation |
+| --- | --- | --- |
+| Seeded price, 16,384 paths and 64 intervals | Price **5.13332146**. Standard error **0.05912383**. Approximate 95% sampling interval **[5.01743875, 5.24920417]**. | The interval targets the expected discounted payoff on the 64-interval grid. |
+| Fixed grid, 16 replications per sample size | RMS standard error **0.237472 → 0.118536 → 0.058975** at **1,024 → 4,096 → 16,384** paths. | Each quadrupling of the path count roughly halved the reported standard error. |
+| Paired grid refinement, 65,536 paths | **8→16** intervals changed the mean payoff by **+0.00461420**, with a pointwise 95% sampling interval of **[+0.00099279, +0.00823561]**. | The four finer pairs have intervals that span zero. Bias relative to continuous averaging remains unresolved. |
+
+[Methodology and results](docs/methodology.md) gives the pricing equations, experimental settings, full tables, validation checks and interpretation. The [baseline notebook](notebooks/plain_mc_baseline.ipynb) plots the sampling and refinement results from the generated CSVs.
+
+## Reproduce the baseline
+
+Create a virtual environment and install the core dependency once per checkout.
+
+```sh
+python3 -m venv scratch/.venv
+scratch/.venv/bin/python -m pip install -r requirements.txt
+```
+
+Run these commands from the repository root using the existing environment.
+
+```sh
+scratch/.venv/bin/python -B asian_mc.py
+scratch/.venv/bin/python -B fixed_grid_pilot.py
+scratch/.venv/bin/python -B paired_grid_pilot.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The pilots write their CSVs to `scratch/runs/`. To view the results interactively, install the [notebook dependencies](notebooks/requirements.txt) with `scratch/.venv/bin/python -m pip install -r notebooks/requirements.txt` and select that interpreter as the notebook kernel.
+
+The [roadmap](ROADMAP.md) covers geometric control variates, a high-resolution reference, randomized quasi-Monte Carlo, multilevel Monte Carlo, and matched price and delta comparisons. [STATUS.md](STATUS.md) records the current checkpoint.
