@@ -68,8 +68,13 @@ class PlainAsianMonteCarlo:
             raise ValueError("Monte Carlo requires at least one time interval.")
 
         shocks = rng.standard_normal(size=(n_paths, n_intervals))
+        payoffs = self.discounted_payoffs_from_shocks(shocks)
+        return MonteCarloEstimate.from_discounted_payoffs(payoffs)
+
+    def discounted_payoffs_from_shocks(self, shocks: ArrayLike) -> NDArray[np.float64]:
+        """Return one discounted arithmetic payoff per row of chronological GBM shocks."""
         paths = self.model.paths_from_shocks(shocks)
-        return MonteCarloEstimate.from_discounted_payoffs(self.discounted_payoffs(paths))
+        return self.discounted_payoffs(paths)
 
     def discounted_payoffs(self, paths: NDArray[np.float64]) -> NDArray[np.float64]:
         """Evaluate one discounted payoff per row of equally spaced spot observations."""

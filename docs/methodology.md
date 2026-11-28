@@ -160,3 +160,32 @@ For one interval and $S_0=K$, the discounted trapezoidal payoff is $e^{-rT}((K+S
 Before changing the arithmetic payoff, five 2,048-path batches at 1,024 intervals (PCG64 seed 0) gave median times of 60.0 ms for the scalar arithmetic payoff, 29.4 ms for simulation, and 0.43 ms for a vectorized payoff on the same paths. Payoffs agreed within $10^{-12}$ price units. Single-path and batch pricing now share the vectorized trapezoidal calculation. The scalar fixtures pass and the seed-42 plain MC demo reproduces its recorded price, SD, SE and interval to eight decimal places.
 
 Run `scratch/.venv/bin/python -B reference_experiment.py` from the repository root. The recorded run used an Apple M2, Python 3.11.8 and NumPy 2.3.1. Full-precision estimates, coefficients, analytic expectations, child keys, counts and timings are in `scratch/runs/p10-07-reference.csv`. The budget and agreement checks are in `scratch/runs/p10-07-diagnostics.csv`. The [reference notebook](../notebooks/price_reference.ipynb) plots both independent prices and the paired corrections from these files.
+
+## Scrambled Sobol on the 64-interval grid
+
+The pilot uses the base case with 64 intervals. For each method and path count (1,024, 4,096 and 16,384), it makes 16 independent price estimates. Plain MC draws standard normals directly. Scrambled Sobol uses SciPy's linear matrix scramble and digital shift with `d=64`, `bits=30` and `random_base2(k)` for $2^k$ points. A digital coordinate $u=j/2^{30}$ becomes $u+2^{-31}$ before applying the inverse normal CDF. This maps the extreme cells to finite normal quantiles. Each coordinate supplies one successive GBM increment. Both methods use the same path simulator, vectorized arithmetic payoff and payoff mean. [SciPy Sobol](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.stats.qmc.Sobol.html) · [SciPy inverse normal CDF](https://docs.scipy.org/doc/scipy-1.17.0/reference/generated/scipy.special.ndtri.html)
+
+`SeedSequence(108)` assigns one PCG64 child to each run in method order (plain MC then scrambled Sobol), ascending path count, and replication ID 1 through 16. The one-element spawn keys span 0–15, 16–31 and 32–47 for plain MC, then 48–63, 64–79 and 80–95 for Sobol. The CSV stores root entropy as an integer and the spawn key as a JSON array. To replay a row, pass its root entropy and decoded key tuple to a fresh `SeedSequence(root_seed, spawn_key=spawn_key)` before building the PCG64 generator. The replay function takes these fields plus the row's method, path count and grid size. All 96 keys were distinct, and replay reproduced all 96 recorded prices exactly. [Pilot source](../scrambled_sobol_pilot.py)
+
+The unit of replication is one complete run, including all points in a Sobol scramble. For the 16 prices, the sample SD $s$ uses divisor 15 and estimates the dispersion of a single run. The grand-mean SE is $s/4$. The approximate 95% interval for the grand mean is $\bar V \pm t_{0.975,15}\,s/4$.
+
+| Method | Paths | Mean price | Run SD | Grand-mean SE | Approx. 95% t interval | Median seconds |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| Plain MC | 1,024 | 5.164841 | 0.275517 | 0.068879 | [5.018028, 5.311653] | 0.000797 |
+| Plain MC | 4,096 | 5.152289 | 0.092007 | 0.023002 | [5.103261, 5.201316] | 0.003312 |
+| Plain MC | 16,384 | 5.169032 | 0.041990 | 0.010497 | [5.146657, 5.191406] | 0.014206 |
+| Scrambled Sobol | 1,024 | 5.173491 | 0.029906 | 0.007476 | [5.157555, 5.189427] | 0.002634 |
+| Scrambled Sobol | 4,096 | 5.171899 | 0.017770 | 0.004443 | [5.162430, 5.181368] | 0.006835 |
+| Scrambled Sobol | 16,384 | 5.180836 | 0.009204 | 0.002301 | [5.175932, 5.185741] | 0.024203 |
+
+Plain MC's observed run SD was 9.21, 5.18 and 4.56 times the Sobol SD as the path count increased. Sobol's median compute time was 3.30, 2.06 and 1.70 times the plain MC time. These are fixed-grid pilot measurements from 16 runs per row. P10-11 will compare pricing accuracy against the numerical reference.
+
+Timing starts before generator reconstruction and covers sampler setup, point or shock generation, inverse CDF for Sobol, path simulation, payoff evaluation and averaging. The seed schedule, CSV output and across-run summaries are outside the timer. The recorded run used macOS on arm64 with Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. Run from the repository root with the existing virtual environment.
+
+```sh
+PIP_CACHE_DIR=scratch/cache/pip scratch/.venv/bin/python -m pip install -r requirements.txt
+scratch/.venv/bin/python -B scrambled_sobol_pilot.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The pilot writes `scratch/runs/p10-08-scrambled-sobol.csv`. All 36 tests passed, including exact scramble replay, distinct scrambles for distinct keys, finite midpoint normals at both digital extremes, and a hand-calculated replication summary.

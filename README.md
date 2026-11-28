@@ -16,7 +16,7 @@ The base case is an at-the-money call with spot and strike 100, one-year maturit
 
 ## Reproduce the baseline
 
-Create a virtual environment and install the core dependency once per checkout.
+Create a virtual environment and install the pinned dependencies once per checkout.
 
 ```sh
 python3 -m venv scratch/.venv
