@@ -1,18 +1,17 @@
 """Measure plain Monte Carlo sampling dispersion and compute time on one grid."""
 
-import csv
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, fields
 from math import sqrt
 from pathlib import Path
 from statistics import fmean, median, stdev
-from tempfile import TemporaryDirectory
 from time import perf_counter
 
 import numpy as np
 
 from asian_mc import PlainAsianMonteCarlo, base_case_pricer
+from pilot_csv import write_csv as write_pilot_csv
 
 
 @dataclass(frozen=True)
@@ -94,18 +93,11 @@ def run_pilot(
 
 
 def write_csv(path: Path, replications: Sequence[Replication]) -> None:
-    """Write the full CSV before replacing any previous result at the output path."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent) as temporary_directory:
-        temporary_path = Path(temporary_directory) / path.name
-        with temporary_path.open("w", encoding="utf-8", newline="") as output:
-            writer = csv.DictWriter(output, fieldnames=[field.name for field in fields(Replication)])
-            writer.writeheader()
-            for replication in replications:
-                row = asdict(replication)
-                row["spawn_key"] = json.dumps(replication.spawn_key)
-                writer.writerow(row)
-        temporary_path.replace(path)
+    rows = (
+        asdict(replication) | {"spawn_key": json.dumps(replication.spawn_key)}
+        for replication in replications
+    )
+    write_pilot_csv(path, fieldnames=[field.name for field in fields(Replication)], rows=rows)
 
 
 def main() -> None:

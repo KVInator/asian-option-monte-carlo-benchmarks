@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import isfinite, sqrt
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from asian_payoff import FixedStrikeAsianCall
 from gbm import RiskNeutralGBM
@@ -12,7 +12,7 @@ from gbm import RiskNeutralGBM
 
 @dataclass(frozen=True)
 class MonteCarloEstimate:
-    """Sample statistics for independent discounted payoffs, in price units."""
+    """Sample statistics for independent discounted payoffs or payoff differences."""
 
     price: float
     sample_standard_deviation: float
@@ -60,17 +60,23 @@ class PlainAsianMonteCarlo:
         if n_intervals < 1:
             raise ValueError("Monte Carlo requires at least one time interval.")
 
+        shocks = rng.standard_normal(size=(n_paths, n_intervals))
+        paths = self.model.paths_from_shocks(shocks)
+        return MonteCarloEstimate.from_discounted_payoffs(self.discounted_payoffs(paths))
+
+    def discounted_payoffs(self, paths: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Evaluate one discounted payoff per row of equally spaced spot observations."""
+        if paths.ndim != 2 or paths.shape[0] == 0 or paths.shape[1] < 2:
+            raise ValueError("Expected at least one path with at least two spot observations.")
+
         call = FixedStrikeAsianCall(
             strike=self.strike, rate=self.model.rate, maturity=self.model.maturity
         )
-        shocks = rng.standard_normal(size=(n_paths, n_intervals))
-        paths = self.model.paths_from_shocks(shocks)
-        payoffs = np.fromiter(
+        return np.fromiter(
             (call.evaluate(path.tolist())[1] for path in paths),
             dtype=np.float64,
-            count=n_paths,
+            count=paths.shape[0],
         )
-        return MonteCarloEstimate.from_discounted_payoffs(payoffs)
 
 
 def base_case_pricer() -> PlainAsianMonteCarlo:
