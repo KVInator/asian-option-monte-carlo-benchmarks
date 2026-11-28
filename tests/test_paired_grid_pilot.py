@@ -20,6 +20,7 @@ class PairedGridPilotTests(unittest.TestCase):
         )
         estimate = MonteCarloEstimate.from_discounted_payoffs(differences[:, 0])
         self.assertAlmostEqual(estimate.price, 0, delta=1e-12)
+        self.assertAlmostEqual(estimate.sample_variance, 50 * exp(-0.10), delta=1e-12)
         self.assertAlmostEqual(estimate.standard_error, expected_error, delta=1e-12)
 
     def test_constant_paths_have_zero_corrections_on_all_grids(self) -> None:

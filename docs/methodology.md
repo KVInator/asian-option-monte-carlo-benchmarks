@@ -189,3 +189,41 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 The pilot writes `scratch/runs/p10-08-scrambled-sobol.csv`. All 36 tests passed, including exact scramble replay, distinct scrambles for distinct keys, finite midpoint normals at both digital extremes, and a hand-calculated replication summary.
+
+## Coupled grid corrections
+
+The base-case pilot measures $Y_8$ at level zero and $D_m=Y_m-Y_{m/2}$ at the five correction levels with $m=16,32,64,128,256$. Each level uses its own PCG64 child from `SeedSequence(109)`, with keys `(0,)` through `(5,)` in level order. It draws 32,768 paths in batches of 4,096 on that level's fine grid. Each coupled coarse path takes every second fine spot, including inception and expiry.
+
+Two fine log increments have the same drift and diffusion sum as a coarse increment driven by $(Z_{2j}+Z_{2j+1})/\sqrt{2}$. The test checks that identity on supplied shocks. On the hand-calculated pair of paths $[100,110,140]$ and $[100,130,140]$, the corrections are $-5e^{-0.05}$ and $+5e^{-0.05}$. Their sample variance is $50e^{-0.10}$.
+
+| Grid | Mean | Sample variance | Sampling SE | Approx. 95% sampling interval | Compute s | s/sample | Simulated transitions |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 8 | 5.07603210 | 55.556 | 0.04117550 | [4.99532811, 5.15673609] | 0.003681 | 1.123e-7 | 262,144 |
+| 8 → 16 | +0.00531162 | 0.23093 | 0.00265471 | [+0.00010839, +0.01051486] | 0.006638 | 2.026e-7 | 524,288 |
+| 16 → 32 | +0.00009390 | 0.056671 | 0.00131509 | [−0.00248368, +0.00267148] | 0.013046 | 3.981e-7 | 1,048,576 |
+| 32 → 64 | −0.00005630 | 0.014316 | 0.00066097 | [−0.00135181, +0.00123921] | 0.027910 | 8.518e-7 | 2,097,152 |
+| 64 → 128 | +0.00062850 | 0.0035659 | 0.00032988 | [−0.00001807, +0.00127506] | 0.057233 | 1.747e-6 | 4,194,304 |
+| 128 → 256 | −0.00004829 | 0.00086585 | 0.00016255 | [−0.00036689, +0.00027031] | 0.117600 | 3.589e-6 | 8,388,608 |
+
+Across correction levels, the sample variance fell by factors of 4.07, 3.96, 4.01 and 4.12 per grid doubling, consistent with $m^{-2}$ over these grids. Only 8 → 16 excludes zero in its pointwise approximate 95% interval, and its lower endpoint is close to zero. The other correction means remain unresolved at this precision.
+
+The separate diagnostic uses 16,384 matched rows with a 64-interval fine stream (key `(6,)`) and a separate 32-interval coarse stream (key `(7,)`). Both corrections use the same fine payoff vector. For the paired comparison, the fine payoff cancels in each row, leaving the independent coarse payoff minus the nested coarse payoff.
+
+| 32 → 64 diagnostic | Mean | Sample variance | Sampling SE | Approx. 95% sampling interval |
+| --- | ---: | ---: | ---: | --- |
+| Coupled | +0.00133454 | 0.01414154 | 0.00092905 | [−0.00048640, +0.00315547] |
+| Uncoupled | −0.08276766 | 116.12927 | 0.08419007 | [−0.24778020, +0.08224488] |
+| Coupled minus uncoupled | +0.08410220 | 116.12600 | 0.08418888 | [−0.08090802, +0.24911241] |
+
+The uncoupled variance was 8,211.93 times the coupled variance. The difference in the two means was about one paired SE. Both estimates target the same fixed-grid price difference.
+
+The level timer covers the batched draws, GBM simulation, payoff evaluation, subtraction on correction levels and storing the sample vector. Generator setup, sample statistics and CSV writes are outside the timer. Seconds per sample is level compute time divided by 32,768. Simulated transitions count only work performed by GBM, so a sampled fine path contributes $m$ transitions even when its nodes also supply a coarse path. The levels took 0.226109 seconds total for 16,515,072 transitions on macOS arm64 with Python 3.11.8 and NumPy 2.3.1.
+
+Run from the repository root in the existing virtual environment.
+
+```sh
+scratch/.venv/bin/python -B coupled_grid_pilot.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The command writes `scratch/runs/p10-09-levels.csv` and `scratch/runs/p10-09-diagnostic.csv`. All 39 tests passed, and replay with aggregated coarse shocks reproduced the CSV statistics.

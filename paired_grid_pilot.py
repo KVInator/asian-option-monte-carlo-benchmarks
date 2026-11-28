@@ -1,5 +1,6 @@
 """Measure signed payoff changes between nested trapezoidal grids."""
 
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -38,18 +39,22 @@ class PairedGridPilot:
     def grid_pairs(self) -> tuple[tuple[int, int], ...]:
         return tuple(zip(self.interval_counts, self.interval_counts[1:]))
 
-    def corrections(self, finest_paths: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return fine-minus-coarse discounted payoffs, one column per grid pair."""
+    def payoffs_on_grids(self, finest_paths: NDArray[np.float64]) -> Iterator[NDArray[np.float64]]:
+        """Yield one discounted payoff vector per grid, in increasing grid order."""
         finest_intervals = self.interval_counts[-1]
         if finest_paths.ndim != 2 or finest_paths.shape[1] != finest_intervals + 1:
             raise ValueError("Expected one spot column per finest-grid node, including endpoints.")
 
+        for intervals in self.interval_counts:
+            stride = finest_intervals // intervals
+            yield self.pricer.discounted_payoffs(finest_paths[:, ::stride])
+
+    def corrections(self, finest_paths: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return fine-minus-coarse discounted payoffs, one column per grid pair."""
+        payoffs = self.payoffs_on_grids(finest_paths)
+        coarse_payoffs = next(payoffs)
         differences = np.empty((finest_paths.shape[0], len(self.grid_pairs)), dtype=np.float64)
-        coarse_stride = finest_intervals // self.interval_counts[0]
-        coarse_payoffs = self.pricer.discounted_payoffs(finest_paths[:, ::coarse_stride])
-        for column, (_, fine_intervals) in enumerate(self.grid_pairs):
-            fine_stride = finest_intervals // fine_intervals
-            fine_payoffs = self.pricer.discounted_payoffs(finest_paths[:, ::fine_stride])
+        for column, fine_payoffs in enumerate(payoffs):
             differences[:, column] = fine_payoffs - coarse_payoffs
             coarse_payoffs = fine_payoffs
         return differences

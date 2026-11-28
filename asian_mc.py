@@ -41,6 +41,11 @@ class MonteCarloEstimate:
         )
 
     @property
+    def sample_variance(self) -> float:
+        """Sample variance of the payoffs or payoff differences."""
+        return self.sample_standard_deviation**2
+
+    @property
     def sampling_interval_95(self) -> tuple[float, float]:
         """Approximate 95% sampling interval for the simulated payoff's mean."""
         half_width = 1.96 * self.standard_error
