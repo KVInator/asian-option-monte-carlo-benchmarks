@@ -21,6 +21,7 @@
 - Record the exact run command, input configuration, seed, library versions, and evidence path for substantive numerical results. Distinguish exploratory measurements from held-out findings, and sampling uncertainty from grid error. Report failed and inconclusive checks accurately.
 - Use `scratch/` for generated runs and caches. Track small, curated evidence only when needed for a reproducible research checkpoint. Use concise technical prose in repository artifacts.
 - Follow the established Git workflow. Before committing, review the exact staged diff, run the relevant checks, and stage only task-owned changes. Verify push status separately from local commit status.
+- Every P10 commit must use `KVInator <87358683+KVInator@users.noreply.github.com>` as both author and committer and omit any Codex co-author trailer. Check `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` before committing. If either identity differs, leave the work uncommitted for the Mac checkout. Verify the resulting commit metadata and trailers before pushing.
 
 ## Record the handoff
 
