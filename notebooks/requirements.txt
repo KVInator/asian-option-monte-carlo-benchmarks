@@ -1,5 +1,6 @@
 -r ../requirements.txt
 ipykernel==7.4.0
+ipython==9.19.1
 matplotlib==3.10.8
-nbclient==0.8.0
+matplotlib-inline==0.2.2
 nbformat==5.10.4

@@ -6,10 +6,10 @@ from statistics import NormalDist
 import numpy as np
 from scipy.integrate import quad
 
-from asian_mc import base_case_pricer
-from asian_payoff import FixedStrikeAsianCall
-from geometric_asian import GeometricAsianControl
-from spot_delta import AsianSpotDelta
+from asian_options.delta import AsianSpotDelta
+from asian_options.geometric import GeometricAsianControl
+from asian_options.monte_carlo import base_case_pricer
+from asian_options.payoffs import FixedStrikeAsianCall
 
 
 class DeltaReferenceTests(unittest.TestCase):

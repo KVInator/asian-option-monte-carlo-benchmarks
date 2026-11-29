@@ -4,7 +4,7 @@ from math import exp
 
 import numpy as np
 
-from gbm import RiskNeutralGBM, demo_paths
+from asian_options.gbm import RiskNeutralGBM
 
 
 class RiskNeutralGBMTests(unittest.TestCase):
@@ -38,8 +38,14 @@ class RiskNeutralGBMTests(unittest.TestCase):
             paths[1], [100, 100 * exp(-0.095), 100 * exp(-0.19)], rtol=0, atol=1e-12
         )
 
-    def test_fresh_seeded_generators_reproduce_demo_paths(self) -> None:
-        np.testing.assert_array_equal(demo_paths(), demo_paths())
+    def test_fresh_seeded_generators_reproduce_paths(self) -> None:
+        seed = 42
+        first = np.random.Generator(np.random.PCG64(seed))
+        second = np.random.Generator(np.random.PCG64(seed))
+        np.testing.assert_array_equal(
+            self.model.paths_from_shocks(first.standard_normal((2, 2))),
+            self.model.paths_from_shocks(second.standard_normal((2, 2))),
+        )
 
     def test_shocks_require_a_nonempty_matrix(self) -> None:
         for shocks in (np.zeros(2), np.zeros((0, 2)), np.zeros((2, 0)), np.zeros((1, 2, 3))):

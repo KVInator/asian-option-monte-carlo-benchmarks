@@ -1,16 +1,23 @@
+import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 import numpy as np
 
-from asian_mc import base_case_pricer, normal_sampling_interval_95
-from geometric_control_pilot import GeometricControlPilot
-from pilot_csv import write_csv
-from price_benchmark import Accuracy, Candidate, CandidateScore, PriceReference, QuoteMethod, ToleranceResult
-from price_error_cost import read_references
-from scrambled_sobol_pilot import SamplingMethod, replication_generator
+from asian_options.control import ControlledAsianMonteCarlo
+from asian_options.experiments.benchmark import (
+    Accuracy,
+    BenchmarkReference,
+    Candidate,
+    CandidateScore,
+    QuoteMethod,
+    ToleranceResult,
+)
+from asian_options.experiments.csv_io import write_csv
+from asian_options.experiments.price_benchmark import read_references
+from asian_options.monte_carlo import base_case_pricer, normal_sampling_interval_95
+from asian_options.sampling import SamplingMethod, replication_generator
 
 
 class PriceBenchmarkTests(unittest.TestCase):
@@ -50,7 +57,7 @@ class PriceBenchmarkTests(unittest.TestCase):
 
     def test_hand_calculated_rmse_and_screen(self) -> None:
         # Squared errors are 1 and 1, so every resample has RMSE 1.
-        reference = PriceReference(10, 9.875, 10.125)
+        reference = BenchmarkReference(10, 9.875, 10.125)
         accuracy = Accuracy.from_prices(
             np.array([9.0, 11.0]), reference, np.array([[0, 0], [0, 1], [1, 1]])
         )
@@ -82,7 +89,7 @@ class PriceBenchmarkTests(unittest.TestCase):
         np.testing.assert_array_equal(np.vstack(chunks), full)
 
     def test_quote_reuses_geometric_control_fit_and_evaluation(self) -> None:
-        control = GeometricControlPilot(base_case_pricer(), n_intervals=256)
+        control = ControlledAsianMonteCarlo(base_case_pricer(), n_intervals=256)
         settings = dict(n_pilot=256, n_evaluation=16, batch_size=128)
         quote = control.price(**settings, seed=np.random.SeedSequence(11101))
         diagnostic = control.run(**settings, root_seed=11101)

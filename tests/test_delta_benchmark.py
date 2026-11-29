@@ -6,13 +6,19 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from asian_mc import base_case_pricer
-from asian_payoff import FixedStrikeAsianCall
-from delta_benchmark import DeltaBenchmark, read_delta_references
-from paired_grid_pilot import PairedGridPilot
-from pilot_csv import write_csv
-from price_benchmark import Candidate, CandidateScore, Quote, QuoteMethod, ToleranceResult
-from spot_delta import AsianSpotDelta
+from asian_options.delta import AsianSpotDelta
+from asian_options.experiments.benchmark import (
+    Candidate,
+    CandidateScore,
+    Quote,
+    QuoteMethod,
+    ToleranceResult,
+)
+from asian_options.experiments.csv_io import write_csv
+from asian_options.experiments.delta_quotes import DeltaBenchmark, read_delta_references
+from asian_options.grids import NestedGridStudy
+from asian_options.monte_carlo import base_case_pricer
+from asian_options.payoffs import FixedStrikeAsianCall
 
 
 class DeltaBenchmarkTests(unittest.TestCase):
@@ -43,7 +49,7 @@ class DeltaBenchmarkTests(unittest.TestCase):
         pricer = replace(base_case_pricer(), strike=120)
         delta = AsianSpotDelta(FixedStrikeAsianCall(120, 0.05, 1), 100)
         paths = np.array([[100., 160., 100., 160., 100.], [100., 80., 140., 80., 140.]])
-        sampler = PairedGridPilot(pricer, (1, 2, 4))
+        sampler = NestedGridStudy(pricer, (1, 2, 4))
         differences = sampler.corrections(paths, observe=delta.from_paths)
         value = 1.30 * exp(-0.05)
         np.testing.assert_allclose(differences, [[0., value], [value, -value]])

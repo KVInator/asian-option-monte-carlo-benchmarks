@@ -4,9 +4,9 @@ from math import exp
 
 import numpy as np
 
-from asian_mc import MonteCarloEstimate, base_case_pricer
-from geometric_asian import GeometricAsianControl
-from geometric_control_pilot import FittedControlVariate, GeometricControlPilot
+from asian_options.control import ControlledAsianMonteCarlo, FittedControlVariate
+from asian_options.geometric import GeometricAsianControl
+from asian_options.monte_carlo import MonteCarloEstimate, base_case_pricer
 
 
 class GeometricAsianControlTests(unittest.TestCase):
@@ -75,7 +75,7 @@ class FittedControlVariateTests(unittest.TestCase):
     def test_estimates_use_the_evaluation_child_and_a_frozen_pilot_fit(self) -> None:
         pricer = base_case_pricer()
         control = GeometricAsianControl(pricer.model, pricer.strike, n_intervals=4)
-        result = GeometricControlPilot(pricer, n_intervals=4).run(
+        result = ControlledAsianMonteCarlo(pricer, n_intervals=4).run(
             n_pilot=19, n_evaluation=23, batch_size=8, root_seed=106
         )
         pilot_seed, evaluation_seed = np.random.SeedSequence(106).spawn(2)
