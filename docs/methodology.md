@@ -510,4 +510,54 @@ time scratch/.venv/bin/python -B delta_error_cost.py
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The full run writes quote, summary, tolerance and MLMC level CSVs at `scratch/runs/p10-13b-*.csv`. The quote CSV retains the measured times, transitions and achieved MLMC SEs. The summary includes both reference scores, timing IQRs and median uncertainty. The level CSV records the pilot and production sample counts, variances, means and stream keys. All 55 tests passed. An independent CSV check recomputed scores and selections on both grids and replayed one full-run quote per configuration and strike. The run took 98.78 s elapsed with 94.955 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The separate OTM price comparison still requires its own reference.
+The full run writes quote, summary, tolerance and MLMC level CSVs at `scratch/runs/p10-13b-*.csv`. The quote CSV retains the measured times, transitions and achieved MLMC SEs. The summary includes both reference scores, timing IQRs and median uncertainty. The level CSV records the pilot and production sample counts, variances, means and stream keys. All 55 tests passed. An independent CSV check recomputed scores and selections on both grids and replayed one full-run quote per configuration and strike. The run took 98.78 s elapsed with 94.955 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The separate OTM price comparison uses the [strike-120 reference](#strike-120-price-reference).
+
+## Strike-120 price reference
+
+P10-14A changes the strike to 120 and keeps the other base-case inputs fixed. P10-14B will score strike-120 price quotes against the main 256-interval estimate and use the main 1,024-interval estimate for sensitivity. P10-14C will reproduce and review the release.
+
+Both runs use the [controlled price calculation](#base-case-price-reference) with a separate coefficient and exact geometric payoff expectation for each grid. Each run simulates the finest grid in 2,048-path batches and selects nested nodes for the other grids. The four PCG64 streams come from `SeedSequence(115)`.
+
+| Run | Nested grids | Fit paths | Evaluation paths | Fit / evaluation child keys |
+| --- | --- | ---: | ---: | --- |
+| Main | 256, 512, 1,024 | 8,192 | 262,144 | (0,) / (1,) |
+| Independent | 256, 1,024, 2,048 | 8,192 | 131,072 | (2,) / (3,) |
+
+| Run | Intervals | Price | SE | Approx. 95% sampling interval | Half-width | Budget |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| Main | 256 | 0.432620592 | 0.000307583 | [0.432017729, 0.433223456] | 0.000602863 | Met |
+| Main | 512 | 0.432626453 | 0.000307614 | [0.432023530, 0.433229376] | 0.000602923 | — |
+| Main | 1,024 | 0.432625508 | 0.000307621 | [0.432022571, 0.433228446] | 0.000602937 | Met |
+| Independent | 256 | 0.432336782 | 0.000436294 | [0.431481646, 0.433191917] | 0.000855135 | — |
+| Independent | 1,024 | 0.432329874 | 0.000436314 | [0.431474698, 0.433185050] | 0.000855176 | — |
+| Independent | 2,048 | 0.432329702 | 0.000436316 | [0.431474522, 0.433184881] | 0.000855179 | — |
+
+Both main references meet the 0.00125 sampling half-width budget. The independent check uses the main-minus-independent difference divided by the combined SE, $\sqrt{SE_{\rm main}^2+SE_{\rm independent}^2}$. An absolute discrepancy above 1.96 triggers diagnosis.
+
+| Intervals | Main − independent | Combined SE | Discrepancy in combined SEs | Diagnosis required |
+| ---: | ---: | ---: | ---: | --- |
+| 256 | +0.000283811 | 0.000533816 | +0.5317 | No |
+| 1,024 | +0.000295634 | 0.000533855 | +0.5538 | No |
+
+The budget and independent checks support using the main 256-grid price for strike-120 scoring and the main 1,024-grid price for sensitivity.
+
+| Run | Intervals | Fine − coarse | Paired SE | Approx. 95% sampling interval |
+| --- | --- | ---: | ---: | --- |
+| Main | 256 → 512 | +0.000005860 | 0.000003771 | [−0.000001531, +0.000013252] |
+| Main | 512 → 1,024 | −0.000000944 | 0.000001891 | [−0.000004651, +0.000002762] |
+| Independent | 256 → 1,024 | −0.000006908 | 0.000005958 | [−0.000018585, +0.000004769] |
+| Independent | 1,024 → 2,048 | −0.000000172 | 0.000001385 | [−0.000002887, +0.000002542] |
+
+Each correction subtracts the two controlled payoffs on shared evaluation paths. All four pointwise intervals span zero. These checks describe grid sensitivity, and bias relative to continuous averaging remains unresolved.
+
+### Reproduction
+
+Run from the repo root in the existing virtual environment. The smoke run used root 11501, 257 fit paths per run and 4,097 main and 2,049 independent evaluation paths. The smoke check supported using the predeclared full-run counts and batches.
+
+```sh
+scratch/.venv/bin/python -B otm_reference_experiment.py --smoke
+time scratch/.venv/bin/python -B otm_reference_experiment.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The full run took 13.602 s on macOS 27.2.1 arm64 with Python 3.11.8 and NumPy 2.3.1. It writes `scratch/runs/p10-14a-reference.csv` and `scratch/runs/p10-14a-diagnostics.csv`. The smoke files have a `-smoke` suffix. The 256-grid strike-120 fixture compares streamed results with direct weighted-payoff calculations and replays the recorded child keys. The P10-07 ATM command also ran in an isolated directory for comparison with the original evidence. For notebook reproduction, generate both the P10-07 and P10-14A CSVs from the root, then use the fresh-kernel command in [STATUS.md](../STATUS.md). [Executed price-reference notebook](../notebooks/price_reference.ipynb)

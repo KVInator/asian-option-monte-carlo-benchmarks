@@ -1,3 +1,4 @@
+from dataclasses import replace
 from math import exp
 from statistics import NormalDist
 import unittest
@@ -65,3 +66,30 @@ class ReferenceExperimentTests(unittest.TestCase):
         self.assertAlmostEqual(estimate.price, values.mean(), delta=1e-13)
         expected_error = values.std(ddof=1) / np.sqrt(values.size)
         self.assertAlmostEqual(estimate.standard_error, expected_error, delta=1e-13)
+
+    def test_strike_120_price_at_256_intervals_and_stream_replay(self) -> None:
+        pricer = replace(base_case_pricer(), strike=120)
+        run = ReferenceRun("fixture", (256, 512), fit_paths=73, evaluation_paths=65, batch_size=16)
+        fit, evaluation = np.random.SeedSequence(11501).spawn(2)
+        rows, prices, corrections = run.run(pricer, fit, evaluation)
+        weights = np.full(257, 1 / 256)
+        weights[[0, -1]] /= 2
+
+        def full_payoffs(seed, size):
+            rng = np.random.Generator(np.random.PCG64(seed))
+            paths = pricer.model.paths_from_shocks(rng.standard_normal((size, 512)))[:, ::2]
+            averages = np.stack((paths @ weights, np.exp(np.log(paths) @ weights)))
+            return exp(-0.05) * np.maximum(averages - 120, 0)
+
+        pilot_x, pilot_y = full_payoffs(fit, run.fit_paths)
+        beta = np.cov(pilot_x, pilot_y, ddof=1)[0, 1] / pilot_y.var(ddof=1)
+        self.assertAlmostEqual(rows[0]["beta"], beta, delta=1e-13)
+        x, y = full_payoffs(evaluation, run.evaluation_paths)
+        exact = GeometricAsianControl(pricer.model, 120, 256).expected_payoff()
+        self.assert_estimate_matches(prices[256], x - beta * (y - exact))
+
+        replay_fit = np.random.SeedSequence(rows[0]["root_seed"], spawn_key=rows[0]["fit_key"])
+        replay_eval = np.random.SeedSequence(rows[0]["root_seed"], spawn_key=rows[0]["evaluation_key"])
+        _, replay_prices, replay_corrections = run.run(pricer, replay_fit, replay_eval)
+        self.assertEqual(replay_prices, prices)
+        self.assertEqual(replay_corrections, corrections)

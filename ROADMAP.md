@@ -12,7 +12,7 @@ The first release compares plain Monte Carlo (MC), MC with a geometric Asian con
 | --- | --- |
 | Contract | European-style arithmetic Asian call with continuous averaging from inception to expiry, fixed strike, and unit notional. Payoff is paid at expiry. |
 | Base inputs | Spot 100, strike 100, maturity one year, risk-free rate 5%, dividend yield 2%, and annualized volatility 20%. Rates are continuously compounded. |
-| Stress case | Proposed strike 120 with the other base inputs held fixed. Confirm it before the comparison is run. |
+| Stress case | Strike 120 with the other base inputs held fixed. |
 | Model | Risk-neutral GBM with constant parameters. Exact lognormal transitions at grid nodes. |
 | Averaging | Composite trapezoidal approximation using both endpoints on equally spaced grids. The grid introduces averaging bias relative to the continuous contract. |
 | Price and delta | Price per unit notional in price units. Spot delta is the derivative with respect to initial spot, with other inputs held fixed. |
@@ -58,7 +58,9 @@ Each milestone introduces one calculation or experiment. In each handoff, give t
 | **P10-12** | How does averaging affect spot delta? Implement the pathwise derivative under GBM and cross-check against a central common-random-number bump over a small bump-size sweep. | A reproducible delta estimate and a bump-sweep table showing the effect of bump size and sampling noise. |
 | **P10-13A** | How precisely can the ATM and OTM deltas be resolved? Estimate controlled delta references using the 256-interval scoring grid and a separate fine-grid check. | Per-strike sampling intervals and budget outcomes, paired refinements, and an independent 1,024-interval check. |
 | **P10-13B** | Do the price conclusions carry over to delta? Compare all four methods on the matched ATM and OTM cases using the fixed-grid references. | A delta error-versus-cost chart, tolerance outcomes, and an explanation of observed differences using the 0.010, 0.005, and 0.0025 delta RMSE targets. |
-| **P10-14** | What can a reviewer reproduce and conclude? Run the documented release configuration from a clean checkout. | Passing checks, retained reproducible evidence, and a concise methodology and findings report. Claims name the tested cases, error and cost metrics, and uncertainty. |
+| **P10-14A** | How precisely can the strike-120 price be resolved? Build 256-interval scoring and 1,024-interval sensitivity references using geometric control. | Sampling half-width checks at both grids, independent same-grid comparisons, and paired grid refinements. |
+| **P10-14B** | Which configurations give the fastest eligible strike-120 price quotes? Compare the four methods on the common 256-interval grid using the P10-14A references. | Matched price error-versus-cost results, tolerance selections and sensitivity to the 1,024-interval reference. |
+| **P10-14C** | What can a reviewer reproduce and conclude? Run the documented release configuration from a clean checkout. | Passing checks, retained reproducible evidence, and a concise methodology and findings report. Claims name the tested cases, error and cost metrics, and uncertainty. |
 
 ## Experiment design
 
@@ -74,7 +76,7 @@ Maintain a concise README and a methodology and results note with equations, run
 
 At the reference checkpoint, profile the current payoff evaluation and use bounded batches for fine-grid paths. Use a shared vectorized payoff implementation if profiling warrants the change. Check it against the existing scalar fixtures and the recorded seeded baseline. Use the observed sampling and grid errors to choose path counts, grids, and a compute budget before running the final comparisons.
 
-**Outstanding release item · Out-of-the-money price comparison.** Confirm the proposed strike of 120 and build an independent numerical reference for that contract before running its matched price and cost comparison.
+**Release sequence.** Establish the strike-120 reference in P10-14A, run the matched price comparison in P10-14B, then reproduce and review the release in P10-14C.
 
 A market-input case can follow the GBM comparison as a separately reported extension. Record the valuation date, input sources, and contract conventions before running it. A change in dynamics requires its own reference and validation.
 

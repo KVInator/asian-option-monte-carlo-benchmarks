@@ -1,24 +1,22 @@
 # Current checkpoint
 
-## P10-13B · Matched spot-delta accuracy and cost
+## P10-14A · Strike-120 price reference
 
-Geometric control gave the fastest eligible quote at all six strike-by-target combinations. At delta RMSE 0.0025, strike 100 selected 2,048 evaluation paths (RMSE 0.001911, screen 0.002438, median 10.954 ms) and strike 120 selected 4,096 (RMSE 0.001481, screen 0.001942, median 20.735 ms). The 1,024-grid check preserved every eligible set. The comparison targets fixed-grid delta.
+The main 256-grid price is **0.432620592** with sampling half-width **0.000602863**. The main 1,024-grid price is **0.432625508** with half-width **0.000602937**. Both meet the 0.00125 budget. Main minus independent is +0.5317 and +0.5538 combined SEs, respectively, below the 1.96 diagnosis threshold. All four paired grid-sensitivity intervals span zero.
 
-Run from the repository root. Use the existing virtual environment. For a clean checkout, first run `python3 -m venv scratch/.venv` and `scratch/.venv/bin/python -m pip install -r notebooks/requirements.txt`.
+Run from the repo root with `scratch/.venv`. On a clean checkout, create it with `python3 -m venv scratch/.venv` and install `notebooks/requirements.txt` using its Python.
 
 ```sh
-scratch/.venv/bin/python -B delta_reference_experiment.py
-scratch/.venv/bin/python -B spot_delta_experiment.py
-scratch/.venv/bin/python -B delta_error_cost.py --smoke
-time scratch/.venv/bin/python -B delta_error_cost.py
+scratch/.venv/bin/python -B otm_reference_experiment.py --smoke
+time scratch/.venv/bin/python -B otm_reference_experiment.py
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The first two commands regenerate the input CSVs for a clean checkout. This checkpoint reused the verified P10-13A and P10-12 artifacts. The benchmark recorded 1,024 quotes at PCG64 root 114 and took 98.78 s on macOS 27.2.1 arm64 with Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The maximum Sobol probe peaked at 242.4 MiB RSS. The matrix and batching stayed as specified. All 55 tests passed. All 24 smoke quotes and one full quote per configuration and strike replayed exactly. The CSV check recomputed scores on both grids and verified all 1,536 MLMC level rows. Evidence is under `scratch/runs/p10-13b-*.csv`. [Methodology and decisions](docs/methodology.md#matched-spot-delta-accuracy-and-cost)
+The run used the predeclared PCG64 root 115 and path counts, taking 13.602 s on macOS 27.2.1 arm64 with Python 3.11.8 and NumPy 2.3.1. The 256-grid fixture and both smoke run replays passed. All 56 tests passed. The isolated ATM rerun reproduced all saved numerical fields, and both original CSVs were preserved byte for byte. The new evidence is under `scratch/runs/p10-14a-*.csv`. [Methodology and tables](docs/methodology.md#strike-120-price-reference)
 
 ### Re-execute the notebook
 
-The [executed notebook](notebooks/spot_delta.ipynb) uses ipykernel 7.4.0 and Matplotlib 3.10.8 in the virtual environment. The following runner uses nbclient 0.8.0 and nbformat 5.10.4 in the terminal Python. Install the kernel once per checkout.
+For a clean checkout, also generate the ATM input CSVs with `scratch/.venv/bin/python -B reference_experiment.py`. The [executed notebook](notebooks/price_reference.ipynb) used ipykernel 7.4.0 and Matplotlib 3.10.8 in the virtual environment, with nbclient 0.8.0 and nbformat 5.10.4 in the terminal Python. Install the kernel once per checkout.
 
 ```sh
 scratch/.venv/bin/python -B -m ipykernel install --prefix "$PWD/scratch/cache/jupyter" --name asian-price
@@ -29,7 +27,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B - <<'PY'
 import nbformat as nb
 from nbclient import NotebookClient
 
-path = "notebooks/spot_delta.ipynb"
+path = "notebooks/price_reference.ipynb"
 book = nb.read(path, as_version=4)
 NotebookClient(book, kernel_name="asian-price", timeout=60, record_timing=False).execute()
 nb.validate(book)
@@ -39,4 +37,4 @@ PY
 
 ## Next step
 
-**P10-14 · Release verification.** Reproduce the release configuration from a clean checkout and consolidate the findings. The separate OTM price comparison remains a release item and needs its own reference. [Roadmap](ROADMAP.md)
+**P10-14B · Matched strike-120 price accuracy and cost.** Use the 256-grid main reference for scoring and the 1,024-grid main reference for sensitivity. P10-14C follows with release verification. [Roadmap](ROADMAP.md)
