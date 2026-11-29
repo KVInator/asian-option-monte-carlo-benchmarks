@@ -561,3 +561,49 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 The full run took 13.602 s on macOS 27.2.1 arm64 with Python 3.11.8 and NumPy 2.3.1. It writes `scratch/runs/p10-14a-reference.csv` and `scratch/runs/p10-14a-diagnostics.csv`. The smoke files have a `-smoke` suffix. The 256-grid strike-120 fixture compares streamed results with direct weighted-payoff calculations and replays the recorded child keys. The P10-07 ATM command also ran in an isolated directory for comparison with the original evidence. For notebook reproduction, generate both the P10-07 and P10-14A CSVs from the root, then use the fresh-kernel command in [STATUS.md](../STATUS.md). [Executed price-reference notebook](../notebooks/price_reference.ipynb)
+
+## Matched strike-120 price accuracy and cost
+
+P10-14B repeats the [P10-11 comparison](#matched-atm-price-accuracy-and-cost) at strike 120 with the same GBM inputs, 256-interval grid, 16 configurations and 32 quotes per configuration. Each geometric-control quote includes a fresh independent 256-path fit. Each MLMC quote includes 2,048 allocation paths per level. The time per quote includes the fit, scramble or allocation where applicable. The separate MLMC audit is outside quote timing. Batches use at most 4,096 paths.
+
+The stream tree has the same layout as P10-11 under `SeedSequence(116)`. The PCG64 children `(0,)`, `(1,)`, `(2,)`, `(3,)` and `(4,)` are for scored quotes, warm-up, order, bootstrap and audit. Each score uses 10,000 resamples of 32 complete quotes. The screen adds the reference 95% sampling half-width to the 95th percentile of bootstrap RMSE. Eligible configurations have a screen at or below the target. The median intervals below are 95% quote-level bootstrap intervals.
+
+The benchmark validates the contract, grids, full-run provenance and half-width budget in the [P10-14A reference CSV](#strike-120-price-reference). The main 256-interval reference is 0.432620592428564 with half-width 0.000602863. Sensitivity uses 0.432625508276539 at 1,024 intervals with half-width 0.000602937.
+
+| Configuration | Point RMSE | Screen | Median ms [95% bootstrap interval] | Median transitions |
+| --- | ---: | ---: | ---: | ---: |
+| Plain MC 8,192 paths | 0.021905 | 0.025994 | 28.947 [28.877, 29.120] | 2,097,152 |
+| Plain MC 32,768 paths | 0.008393 | 0.010434 | 116.247 [115.777, 116.917] | 8,388,608 |
+| Plain MC 131,072 paths | 0.005983 | 0.007754 | 464.619 [461.986, 467.352] | 33,554,432 |
+| Plain MC 262,144 paths | 0.004510 | 0.006143 | 933.276 [930.795, 938.600] | 67,108,864 |
+| Geometric control 16 paths | 0.054860 | 0.073084 | 1.540 [1.487, 1.617] | 69,632 |
+| Geometric control 32 paths | 0.030219 | 0.036073 | 1.638 [1.577, 1.701] | 73,728 |
+| Geometric control 128 paths | 0.017465 | 0.023433 | 1.925 [1.862, 2.086] | 98,304 |
+| Geometric control 512 paths | 0.006994 | 0.008632 | 3.788 [3.716, 3.905] | 196,608 |
+| Scrambled Sobol 256 points | 0.144276 | 0.172920 | 6.316 [6.215, 6.476] | 65,536 |
+| Scrambled Sobol 1,024 points | 0.033288 | 0.039161 | 10.879 [10.833, 10.978] | 262,144 |
+| Scrambled Sobol 4,096 points | 0.023611 | 0.028717 | 28.032 [27.748, 28.180] | 1,048,576 |
+| Scrambled Sobol 16,384 points | 0.010938 | 0.013794 | 96.353 [95.875, 97.246] | 4,194,304 |
+| MLMC SE 0.080 | 0.071516 | 0.085208 | 17.364 [17.232, 17.582] | 1,167,384 |
+| MLMC SE 0.040 | 0.050757 | 0.062826 | 17.757 [17.607, 17.995] | 1,191,972 |
+| MLMC SE 0.020 | 0.021107 | 0.025487 | 19.736 [19.491, 20.010] | 1,307,376 |
+| MLMC SE 0.010 | 0.011210 | 0.014516 | 26.978 [26.442, 27.492] | 1,784,832 |
+
+Geometric control with 16, 32 and 128 evaluation paths had the fastest eligible median at 0.10, 0.05 and 0.025, respectively. At 0.10 the eligible 16- and 32-path median intervals overlap. At 0.05, control with 16 paths and MLMC at SE 0.040 have unresolved eligibility. At 0.025, this applies to control with 32 paths, MLMC at SE 0.020, Sobol with 4,096 points and plain MC with 8,192 paths. For example, the 8,192-path point RMSE is 0.021905 but the screen is 0.025994. The 1,024-grid reference changes point RMSE by at most 0.00000230 and the screen by at most 0.00000271. It preserves the eligible sets, fastest-eligible selections and timing and accuracy flags.
+
+Both strikes selected the same control budgets on this absolute scale. Plain MC has lower absolute RMSE at strike 120 at every tested path count, consistent with lower payoff variance when exercise is less frequent. The MLMC SE 0.010 budget used a median 1.78 million transitions at strike 120 versus 8.28 million at strike 100, reflecting the independent allocation pilots. The same 0.025 absolute target corresponds to about 5.78% of the strike-120 reference and 0.48% of the strike-100 reference. The selections therefore concern fixed-grid absolute price error.
+
+In the separate MLMC audit, the target SE 0.020 run estimated 0.428714561 with SE 0.019020012. Its direct 131,072-path estimate was 0.434630436 with SE 0.006110388. MLMC minus direct was −0.2961 combined SE, within the three-SE audit threshold.
+
+### Reproduction
+
+From the repo root, use the existing virtual environment. The smoke run uses root 11601, three quotes on the first configuration per method and batches of 512. Its output goes to `scratch/runs/p10-14b-smoke/`.
+
+```sh
+scratch/.venv/bin/python -B otm_reference_experiment.py
+scratch/.venv/bin/python -B price_error_cost.py --strike 120 --smoke
+time scratch/.venv/bin/python -B price_error_cost.py --strike 120
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The full run took 60.85 s elapsed with 57.824 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The full-run quote, summary, tolerance and audit CSVs are `scratch/runs/p10-14b-*.csv`. All 57 tests passed. A separate check reproduced the scores and flags on both grids, replayed the 12 smoke quotes and replayed one full quote per configuration at both strikes. The original ATM CSVs were preserved byte for byte. The fresh-kernel notebook reads the saved price evidence for both contracts. Its ATM timings come from the local replay CSVs, while the P10-11 methodology table retains the original published timings. [Executed notebook](../notebooks/price_error_cost.ipynb)

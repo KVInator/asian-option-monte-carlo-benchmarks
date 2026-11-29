@@ -1,22 +1,23 @@
 # Current checkpoint
 
-## P10-14A · Strike-120 price reference
+## P10-14B · Matched strike-120 price accuracy and cost
 
-The main 256-grid price is **0.432620592** with sampling half-width **0.000602863**. The main 1,024-grid price is **0.432625508** with half-width **0.000602937**. Both meet the 0.00125 budget. Main minus independent is +0.5317 and +0.5538 combined SEs, respectively, below the 1.96 diagnosis threshold. All four paired grid-sensitivity intervals span zero.
+Geometric control gave the fastest eligible median at all three targets. At 0.10, 0.05 and 0.025, the selected evaluation budgets were 16, 32 and 128 paths, with medians of 1.540, 1.638 and 1.925 ms. The 16- and 32-path median intervals overlap at 0.10. The 1,024-grid reference preserves all selections and eligibility flags.
 
-Run from the repo root with `scratch/.venv`. On a clean checkout, create it with `python3 -m venv scratch/.venv` and install `notebooks/requirements.txt` using its Python.
+Run from the repo root with `scratch/.venv`. On a clean checkout create it with `python3 -m venv scratch/.venv` and run `scratch/.venv/bin/python -m pip install -r notebooks/requirements.txt`.
 
 ```sh
-scratch/.venv/bin/python -B otm_reference_experiment.py --smoke
-time scratch/.venv/bin/python -B otm_reference_experiment.py
+scratch/.venv/bin/python -B otm_reference_experiment.py
+scratch/.venv/bin/python -B price_error_cost.py --strike 120 --smoke
+time scratch/.venv/bin/python -B price_error_cost.py --strike 120
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The run used the predeclared PCG64 root 115 and path counts, taking 13.602 s on macOS 27.2.1 arm64 with Python 3.11.8 and NumPy 2.3.1. The 256-grid fixture and both smoke run replays passed. All 56 tests passed. The isolated ATM rerun reproduced all saved numerical fields, and both original CSVs were preserved byte for byte. The new evidence is under `scratch/runs/p10-14a-*.csv`. [Methodology and tables](docs/methodology.md#strike-120-price-reference)
+This checkpoint reused the verified P10-14A reference CSV (commit `ade37bd`). The full run used root 116 and completed 512 quotes in 60.85 s on macOS 27.2.1 arm64 with Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. All 57 tests passed. The 12 smoke quotes and one full quote per configuration at both strikes replayed exactly. All scores and decisions were recomputed from the saved quotes. The ATM CSVs were preserved byte for byte. Strike-120 evidence is in `scratch/runs/p10-14b-*.csv`. [Methodology and tables](docs/methodology.md#matched-strike-120-price-accuracy-and-cost)
 
 ### Re-execute the notebook
 
-For a clean checkout, also generate the ATM input CSVs with `scratch/.venv/bin/python -B reference_experiment.py`. The [executed notebook](notebooks/price_reference.ipynb) used ipykernel 7.4.0 and Matplotlib 3.10.8 in the virtual environment, with nbclient 0.8.0 and nbformat 5.10.4 in the terminal Python. Install the kernel once per checkout.
+Generate both contracts' CSVs for a clean checkout. The existing ATM commands are `scratch/.venv/bin/python -B reference_experiment.py` and `scratch/.venv/bin/python -B price_error_cost.py`. The [executed comparison notebook](notebooks/price_error_cost.ipynb) used ipykernel 7.4.0 and Matplotlib 3.10.8 in the virtual environment, with nbclient 0.8.0 and nbformat 5.10.4 in the terminal Python. Install the kernel once per checkout.
 
 ```sh
 scratch/.venv/bin/python -B -m ipykernel install --prefix "$PWD/scratch/cache/jupyter" --name asian-price
@@ -27,7 +28,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B - <<'PY'
 import nbformat as nb
 from nbclient import NotebookClient
 
-path = "notebooks/price_reference.ipynb"
+path = "notebooks/price_error_cost.ipynb"
 book = nb.read(path, as_version=4)
 NotebookClient(book, kernel_name="asian-price", timeout=60, record_timing=False).execute()
 nb.validate(book)
@@ -37,4 +38,4 @@ PY
 
 ## Next step
 
-**P10-14B · Matched strike-120 price accuracy and cost.** Use the 256-grid main reference for scoring and the 1,024-grid main reference for sensitivity. P10-14C follows with release verification. [Roadmap](ROADMAP.md)
+**P10-14C · Clean-checkout release verification.** Reproduce the documented release runs and consolidate what the four-method price and delta comparisons establish. [Roadmap](ROADMAP.md)

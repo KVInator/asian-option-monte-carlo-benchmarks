@@ -1,15 +1,17 @@
-"""Run the P10-11 ATM price accuracy and one-shot cost comparison."""
+"""Compare price accuracy and one-shot quote cost at strike 100 or 120."""
 
 import argparse
 import csv
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from math import isclose
 from pathlib import Path
 
 import numpy as np
 
-from asian_mc import PlainAsianMonteCarlo, base_case_pricer
+from asian_mc import PlainAsianMonteCarlo, base_case_pricer, normal_sampling_interval_95
 from mlmc_experiment import DirectComparison, LevelMeasurement, MultilevelRun
+from otm_reference_experiment import HALF_WIDTH_BUDGET, MAIN_RUN, REFERENCE_GRIDS, ROOT_SEED, STRIKE
 from pilot_csv import write_csv
 from price_benchmark import (
     BOOTSTRAP_DRAWS,
@@ -29,13 +31,21 @@ RUNS = Path("scratch/runs")
 
 
 def read_references(path: Path, pricer: PlainAsianMonteCarlo) -> tuple[PriceReference, PriceReference]:
-    """Read both main P10-07 prices for the same model and contract."""
+    """Read the two main reference prices for the same model and contract."""
+    otm = pricer.strike == STRIKE
+    command = "otm_reference_experiment.py" if otm else "reference_experiment.py"
+    regenerate = f"Generate {path} with scratch/.venv/bin/python -B {command}."
     if not path.is_file():
-        raise FileNotFoundError(
-            f"Generate {path} with scratch/.venv/bin/python -B reference_experiment.py."
-        )
-    grids = (TERMINAL_GRID, 1_024)
+        raise FileNotFoundError(regenerate)
+    grids = REFERENCE_GRIDS if otm else (TERMINAL_GRID, 1_024)
     inputs = dict(**asdict(pricer.model), strike=pricer.strike)
+    provenance = dict(root_seed=str(ROOT_SEED if otm else 107), bit_generator="PCG64")
+    if otm:
+        provenance.update(
+            fit_key="(0,)", evaluation_key="(1,)", finest_intervals=str(MAIN_RUN.grids[-1]),
+            fit_paths=str(MAIN_RUN.fit_paths), evaluation_paths=str(MAIN_RUN.evaluation_paths),
+            batch_size=str(MAIN_RUN.batch_size),
+        )
     references = {}
     with path.open(newline="") as source:
         for row in csv.DictReader(source):
@@ -46,14 +56,26 @@ def read_references(path: Path, pricer: PlainAsianMonteCarlo) -> tuple[PriceRefe
                 continue
             if grid in references:
                 raise ValueError(f"Duplicate main reference for {grid} intervals in {path}.")
-            if (int(row["root_seed"]) != 107 or row["bit_generator"] != "PCG64"
-                    or any(float(row[name]) != value for name, value in inputs.items())):
-                raise ValueError(f"Reference inputs in {path} differ from the P10-07 base case.")
-            references[grid] = PriceReference(
+            if (any(row.get(name) != value for name, value in provenance.items())
+                    or any(float(row[name]) != value for name, value in inputs.items())
+                    or (otm and row.get("coarse_intervals") != "")):
+                raise ValueError(f"Contract or full-run provenance mismatch at {grid} intervals. {regenerate}")
+            reference = PriceReference(
                 float(row["mean"]), float(row["interval_lower"]), float(row["interval_upper"])
             )
+            if otm:
+                se = float(row["standard_error"])
+                lower, upper = normal_sampling_interval_95(reference.price, se)
+                if se <= 0 or not all(isclose(a, b, rel_tol=0, abs_tol=1e-12) for a, b in (
+                    (reference.lower, lower), (reference.upper, upper),
+                    (float(row["half_width"]), reference.half_width),
+                )):
+                    raise ValueError(f"Inconsistent reference uncertainty at {grid} intervals. {regenerate}")
+                if reference.half_width > HALF_WIDTH_BUDGET:
+                    raise ValueError(f"Reference at {grid} intervals exceeds the {HALF_WIDTH_BUDGET} half-width budget.")
+            references[grid] = reference
     if set(references) != set(grids):
-        raise ValueError(f"Expected the P10-07 main 256 and 1,024 interval prices in {path}.")
+        raise ValueError(f"Expected main prices at {grids} intervals. {regenerate}")
     return references[grids[0]], references[grids[1]]
 
 
@@ -111,7 +133,9 @@ def audit_fields(
 
 
 def run_benchmark(benchmark: PriceBenchmark, output: Path) -> None:
-    primary, sensitivity = read_references(RUNS / "p10-07-reference.csv", benchmark.pricer)
+    otm = benchmark.pricer.strike == STRIKE
+    prefix, reference = ("p10-14b", "p10-14a") if otm else ("p10-11", "p10-07")
+    primary, sensitivity = read_references(RUNS / f"{reference}-reference.csv", benchmark.pricer)
     quote_seed, warmup_seed, order_seed, bootstrap_seed, audit_seed = (
         np.random.SeedSequence(benchmark.root_seed).spawn(5)
     )
@@ -130,6 +154,8 @@ def run_benchmark(benchmark: PriceBenchmark, output: Path) -> None:
         root_seed=benchmark.root_seed, bit_generator="PCG64",
         terminal_intervals=TERMINAL_GRID, batch_size=benchmark.batch_size,
     )
+    if otm:
+        settings["strike"] = benchmark.pricer.strike
     quote_rows = [
         dict(**settings, **candidate_fields(benchmark.candidates[quote.candidate_index]),
              **quote_fields(quote))
@@ -154,7 +180,7 @@ def run_benchmark(benchmark: PriceBenchmark, output: Path) -> None:
         ("tolerances", [tolerance_fields(result) for result in decisions]),
         ("audit", [settings | audit]),
     ):
-        write_csv(output / f"p10-11-{name}.csv", fieldnames=list(rows[0]), rows=rows)
+        write_csv(output / f"{prefix}-{name}.csv", fieldnames=list(rows[0]), rows=rows)
 
     print(f"{len(quotes)} scored quotes at {TERMINAL_GRID} intervals, root seed {benchmark.root_seed}")
     print(f"{'Configuration':>28}  {'RMSE':>9}  {'Screen':>9}  {'RMSE 1024':>9}  {'Median ms (IQR)':>23}")
@@ -169,19 +195,25 @@ def run_benchmark(benchmark: PriceBenchmark, output: Path) -> None:
         print(f"Target {decision.target:.3f}  {label}")
     print(f"Independent MLMC audit discrepancy = {audit['discrepancy_se']:+.4f} combined SEs, "
           f"diagnosis required = {audit['needs_diagnosis']}")
-    print(f"Results saved to {output}/p10-11-*.csv")
+    print(f"Results saved to {output}/{prefix}-*.csv")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strike", type=int, choices=(100, STRIKE), default=100,
+                        help="Quote strike 100 (P10-11) or 120 (P10-14B).")
     parser.add_argument("--smoke", action="store_true", help="Run three quotes on the first candidate per method.")
     args = parser.parse_args()
+    otm = args.strike == STRIKE
+    root_seed = 116 if otm else 111
+    smoke_seed = 11601 if otm else 11101
+    smoke_folder = "p10-14b-smoke" if otm else "p10-11-smoke"
     benchmark = PriceBenchmark(
-        base_case_pricer(), MATRIX[::4] if args.smoke else MATRIX,
+        replace(base_case_pricer(), strike=args.strike), MATRIX[::4] if args.smoke else MATRIX,
         n_quotes=3 if args.smoke else 32, batch_size=512 if args.smoke else 4_096,
-        root_seed=11101 if args.smoke else 111,
+        root_seed=smoke_seed if args.smoke else root_seed,
     )
-    run_benchmark(benchmark, RUNS / "p10-11-smoke" if args.smoke else RUNS)
+    run_benchmark(benchmark, RUNS / smoke_folder if args.smoke else RUNS)
 
 
 if __name__ == "__main__":

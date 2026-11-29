@@ -14,6 +14,18 @@ On the 256-interval base case, geometric control gave the fastest observed eligi
 
 At 0.10 the 16- and 32-path timings were close. The finer reference gave the same selections. The plot and tolerance table cover plain MC, geometric control, scrambled Sobol and MLMC. [Executed comparison notebook](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-atm-price-accuracy-and-cost)
 
+## Matched strike-120 price comparison
+
+Geometric control selected the same evaluation budgets at strike 120 on the same absolute RMSE scale. Each quote includes an independent 256-path fit.
+
+| RMSE target | Evaluation paths | Point RMSE | Eligibility screen | Median quote (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.10 | 16 | 0.05486 | 0.07308 | 1.540 |
+| 0.05 | 32 | 0.03022 | 0.03607 | 1.638 |
+| 0.025 | 128 | 0.01746 | 0.02343 | 1.925 |
+
+At 0.10 the 16- and 32-path median intervals overlap. The 1,024-grid reference preserved every eligibility decision. [Executed ATM and OTM comparison](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-strike-120-price-accuracy-and-cost)
+
 ## Matched spot-delta comparison
 
 On the same 256-interval grid, geometric control gave the fastest eligible median at all three RMSE targets at strikes 100 and 120. The 1,024-interval sensitivity check preserved all selections.

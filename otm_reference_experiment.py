@@ -15,6 +15,10 @@ from reference_experiment import ReferenceRun
 REFERENCE_GRIDS = (256, 1_024)
 HALF_WIDTH_BUDGET = 0.00125
 CHECK_THRESHOLD = 1.96
+STRIKE = 120
+ROOT_SEED = 115
+MAIN_RUN = ReferenceRun("main", (256, 512, 1_024), 8_192, 262_144, 2_048)
+INDEPENDENT_RUN = ReferenceRun("independent", (256, 1_024, 2_048), 8_192, 131_072, 2_048)
 
 
 def main() -> None:
@@ -22,12 +26,11 @@ def main() -> None:
     parser.add_argument("--smoke", action="store_true", help="Check both runs with fewer paths and separate seeds.")
     smoke = parser.parse_args().smoke
 
-    pricer = replace(base_case_pricer(), strike=120)
-    root_seed = 11501 if smoke else 115
+    pricer = replace(base_case_pricer(), strike=STRIKE)
+    root_seed = 11501 if smoke else ROOT_SEED
     main_fit, main_eval, check_fit, check_eval = np.random.SeedSequence(root_seed).spawn(4)
-    fit_paths = 257 if smoke else 8_192
-    main_run = ReferenceRun("main", (256, 512, 1_024), fit_paths, 4_097 if smoke else 262_144, 2_048)
-    check_run = ReferenceRun("independent", (256, 1_024, 2_048), fit_paths, 2_049 if smoke else 131_072, 2_048)
+    main_run = replace(MAIN_RUN, fit_paths=257, evaluation_paths=4_097) if smoke else MAIN_RUN
+    check_run = replace(INDEPENDENT_RUN, fit_paths=257, evaluation_paths=2_049) if smoke else INDEPENDENT_RUN
     main_rows, main_prices, _ = main_run.run(pricer, main_fit, main_eval)
     check_rows, check_prices, _ = check_run.run(pricer, check_fit, check_eval)
 

@@ -1,14 +1,53 @@
+from dataclasses import asdict, replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
 
-from asian_mc import base_case_pricer
+from asian_mc import base_case_pricer, normal_sampling_interval_95
 from geometric_control_pilot import GeometricControlPilot
+from pilot_csv import write_csv
 from price_benchmark import Accuracy, Candidate, CandidateScore, PriceReference, QuoteMethod, ToleranceResult
+from price_error_cost import read_references
 from scrambled_sobol_pilot import SamplingMethod, replication_generator
 
 
 class PriceBenchmarkTests(unittest.TestCase):
+    def test_strike_120_requires_budgeted_full_run_references(self) -> None:
+        pricer = replace(base_case_pricer(), strike=120)
+        settings = dict(
+            **asdict(pricer.model), strike=120, run="main", quantity="price", coarse_intervals=None,
+            root_seed=115, bit_generator="PCG64", fit_key=(0,), evaluation_key=(1,), finest_intervals=1024,
+            fit_paths=8192, evaluation_paths=262144, batch_size=2048,
+        )
+        rows = []
+        for grid, mean in ((256, 0.432), (1024, 0.433)):
+            lower, upper = normal_sampling_interval_95(mean, 0.0003)
+            rows.append(dict(
+                **settings, intervals=grid, mean=mean, standard_error=0.0003,
+                interval_lower=lower, interval_upper=upper, half_width=1.96 * 0.0003,
+            ))
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "references.csv"
+            write_csv(path, fieldnames=list(rows[0]), rows=rows[::-1])
+            primary, sensitivity = read_references(path, pricer)
+            self.assertEqual((primary.price, sensitivity.price), (0.432, 0.433))
+            self.assertAlmostEqual(primary.half_width, 0.000588)
+            for update, message in (
+                (dict(strike=100), "Contract or full-run provenance"),
+                (dict(evaluation_paths=4097), "Contract or full-run provenance"),
+                (dict(intervals=512), "Expected main prices"),
+                (dict(half_width=0.0001), "Inconsistent reference uncertainty"),
+                (dict(standard_error=0.001, half_width=0.00196,
+                      interval_lower=0.432 - 0.00196, interval_upper=0.432 + 0.00196), "half-width budget"),
+            ):
+                with self.subTest(update=update):
+                    write_csv(path, fieldnames=list(rows[0]), rows=[rows[0] | update, rows[1]])
+                    with self.assertRaisesRegex(ValueError, message):
+                        read_references(path, pricer)
+
     def test_hand_calculated_rmse_and_screen(self) -> None:
         # Squared errors are 1 and 1, so every resample has RMSE 1.
         reference = PriceReference(10, 9.875, 10.125)
