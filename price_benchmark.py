@@ -1,6 +1,6 @@
 """Run and score independent quotes for the base-case 256-interval price."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
@@ -38,7 +38,8 @@ class Candidate:
     @property
     def label(self) -> str:
         if self.method is QuoteMethod.MULTILEVEL:
-            return f"{self.method} SE {self.budget:.3f}"
+            se = f"{self.budget:.4f}"
+            return f"{self.method} SE {se.removesuffix('0')}"
         unit = "points" if self.method is QuoteMethod.SOBOL else "paths"
         return f"{self.method} {self.budget:,} {unit}"
 
@@ -64,6 +65,28 @@ class Quote:
     price: float
     seconds: float
     transitions: int
+    multilevel: MultilevelRun | None = None
+
+
+def collect_quotes(
+    candidates: Sequence[Candidate], n_quotes: int, quote_seed: np.random.SeedSequence,
+    warmup_seed: np.random.SeedSequence, order_seed: np.random.SeedSequence,
+    measure: Callable[[Candidate, tuple[int, ...]], tuple[float, int, MultilevelRun | None]],
+) -> list[Quote]:
+    """Warm up each candidate and time fresh quotes in randomized order."""
+    for candidate, seed in zip(candidates, warmup_seed.spawn(len(candidates)), strict=True):
+        measure(candidate, seed.spawn_key)
+    seeds = [group.spawn(n_quotes) for group in quote_seed.spawn(len(candidates))]
+    order_rng = np.random.Generator(np.random.PCG64(order_seed))
+    quotes = []
+    for order, slot in enumerate(order_rng.permutation(len(candidates) * n_quotes), 1):
+        index, replication = divmod(int(slot), n_quotes)
+        key = seeds[index][replication].spawn_key
+        start = perf_counter()
+        value, transitions, multilevel = measure(candidates[index], key)
+        seconds = perf_counter() - start
+        quotes.append(Quote(index, replication + 1, order, key, value, seconds, transitions, multilevel))
+    return quotes
 
 
 @dataclass(frozen=True)
@@ -115,22 +138,10 @@ class PriceBenchmark:
         order_seed: np.random.SeedSequence,
     ) -> list[Quote]:
         """Warm up each configuration, then time the prescribed quotes in randomized order."""
-        for candidate, seed in zip(self.candidates, warmup_seed.spawn(len(self.candidates)), strict=True):
-            self.price(candidate, seed.spawn_key)
-        seeds = [
-            group.spawn(self.n_quotes) for group in quote_seed.spawn(len(self.candidates))
-        ]
-        order_rng = np.random.Generator(np.random.PCG64(order_seed))
-        quotes = []
-        for order, slot in enumerate(order_rng.permutation(len(self.candidates) * self.n_quotes), 1):
-            index, replication = divmod(int(slot), self.n_quotes)
-            candidate = self.candidates[index]
-            key = seeds[index][replication].spawn_key
-            start = perf_counter()
-            price, transitions = self.price(candidate, key)
-            seconds = perf_counter() - start
-            quotes.append(Quote(index, replication + 1, order, key, price, seconds, transitions))
-        return quotes
+        return collect_quotes(
+            self.candidates, self.n_quotes, quote_seed, warmup_seed, order_seed,
+            lambda candidate, key: (*self.price(candidate, key), None),
+        )
 
     def audit(self, seed: np.random.SeedSequence) -> tuple[MultilevelRun, LevelMeasurement, float]:
         """Run the separate MLMC and direct MC check used to validate the fixed-grid target."""

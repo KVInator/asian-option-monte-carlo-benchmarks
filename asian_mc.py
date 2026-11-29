@@ -1,5 +1,6 @@
 """Estimate a fixed-grid arithmetic Asian call price by plain Monte Carlo."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import isfinite, sqrt
 
@@ -8,6 +9,9 @@ from numpy.typing import ArrayLike, NDArray
 
 from asian_payoff import FixedStrikeAsianCall
 from gbm import RiskNeutralGBM
+
+
+PathObservation = Callable[[NDArray[np.float64]], NDArray[np.float64]]
 
 
 def normal_sampling_interval_95(mean: float, standard_error: float) -> tuple[float, float]:

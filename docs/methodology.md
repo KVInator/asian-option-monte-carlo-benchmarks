@@ -440,3 +440,74 @@ scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 On macOS arm64 with Python 3.11.8 and NumPy 2.3.1, the main fit and evaluation took 0.411 and 25.972 seconds. The independent phases took 0.878 and 12.661 seconds. The full run writes `p10-13a-references.csv`, `p10-13a-refinements.csv`, and `p10-13a-diagnostics.csv` under `scratch/runs/`. Smoke replay reproduced all controlled statistics and paired corrections. All 52 tests passed. [Executed delta notebook](../notebooks/spot_delta.ipynb)
+
+## Matched spot-delta accuracy and cost
+
+Each quote estimates the 256-interval arithmetic pathwise spot delta for strike 100 (ATM) or 120 (OTM). All other GBM inputs match the price base case. The arithmetic-average derivative includes both endpoint nodes and uses the same exercise convention at every grid. Geometric control replaces the price control observation and expectation with their spot deltas. MLMC telescopes the pathwise delta, applying the fine-minus-coarse subtraction to observations from nested nodes of the same simulated fine path.
+
+| Method | Frozen budgets per strike | Work charged to a fresh quote |
+| --- | --- | --- |
+| Plain MC | 4,096, 16,384, 65,536, 131,072 paths | Draws, simulation and delta average |
+| Geometric control | 128, 512, 2,048, 4,096 evaluation paths | Exact 256-grid geometric delta, independent 256-path fit and controlled evaluation |
+| Scrambled Sobol | 1,024, 4,096, 16,384, 65,536 points | Independent scramble, midpoint inverse transform, chronological simulation and delta average |
+| MLMC | SE targets 0.008, 0.004, 0.002, 0.0015 | Independent 2,048-path allocation pilot per level, allocation and production on the 8-through-256 grids with a 256-path sample floor |
+
+There are 32 scored quotes per configuration, 512 per strike. The PCG64 stream tree uses `SeedSequence(114)`. Strike indices 0 and 1 denote 100 and 120. Within strike `s`, keys `(s, 0)`, `(s, 1)`, `(s, 2)` and `(s, 3)` handle scored quotes, warm-up, execution order and bootstrap. For configuration `i` and zero-based replication `j`, the quote key is `(s, 0, i, j)`. Control fit and evaluation use children 0 and 1 of a quote. MLMC allocation and production use the same child positions with six further children for the levels. CSV keys replay the quote and its independent substreams.
+
+One-shot wall time starts at method setup. It includes the draws, simulation, delta calculations and aggregation. The shared GBM specification, reference construction, one warm-up per configuration per strike, file work and bootstrap are outside the timer. Transitions sum the GBM grid steps on all paths, including fit and allocation. Path batches have at most 4,096 rows. Consecutive Sobol blocks come from one scramble and preserve the full power-of-two net. The separate 65,536-point probe used the smoke root 11401 and key `(2,)`. Process peak RSS rose from 94.1 to 242.4 MiB. Both the matrix and the batching proceeded as predeclared.
+
+### Strike-specific scoring
+
+For each strike, the full P10-13A main run supplies the 256-interval center and sampling half-width. They are 0.550323123 and 0.000149767 at strike 100, and 0.081830203 and 0.000163433 at strike 120. The benchmark checks the reference CSV for the matching market, strikes and full-run settings. The 1,024-interval sensitivity scores use centers 0.550297792 and 0.081857826 with their own half-widths.
+
+The comparison uses the [P10-11 scoring rule](#accuracy-and-selection). RMSE is the root mean square difference of the 32 complete quote estimates from the reference center. The screen adds the reference interval's sampling half-width to the 95th percentile of RMSE over 10,000 quote-level bootstrap resamples. It is a practical allowance for both sources of uncertainty. The screen must be at or below the target for eligibility. The lowest observed eligible median wins, with close timing flagged by overlapping 95% bootstrap intervals for the medians. A failed screen is unresolved when point RMSE or the fifth RMSE bootstrap percentile less the reference half-width reaches the target. Timing IQRs describe dispersion across quotes, while the bootstrap intervals describe uncertainty in the estimated medians. The sensitivity check applies the full rule with the finer reference and reuses the resamples. Both sets of scores exclude continuous-averaging bias.
+
+### Measured results
+
+All six targets have at least one eligible configuration. Geometric control gave the lowest eligible median in every case.
+
+| Strike | RMSE target | Evaluation paths | Point RMSE | Screen | Median ms [95% bootstrap interval] | Transitions |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.010 | 128 | 0.006748 | 0.008840 | 2.162 [2.098, 2.218] | 98,304 |
+| 100 | 0.005 | 512 | 0.003248 | 0.003928 | 3.967 [3.881, 4.042] | 196,608 |
+| 100 | 0.0025 | 2,048 | 0.001911 | 0.002438 | 10.954 [10.894, 11.058] | 589,824 |
+| 120 | 0.010 | 128 | 0.006155 | 0.007159 | 2.108 [2.075, 2.267] | 98,304 |
+| 120 | 0.005 | 512 | 0.003325 | 0.004001 | 3.936 [3.894, 4.077] | 196,608 |
+| 120 | 0.0025 | 4,096 | 0.001481 | 0.001942 | 20.735 [20.612, 20.913] | 1,114,112 |
+
+No other eligible median interval overlaps a selected configuration at either reference grid. At 0.0025 the point RMSE of strike-120 control with 2,048 paths is 0.002071 and its screen is 0.002542, leaving its eligibility unresolved. Examples at strike 100 include plain MC with 65,536 paths (RMSE 0.001987, screen 0.002562) and MLMC at SE 0.0015 (RMSE 0.002184, screen 0.002772). The tolerance CSV and [executed delta notebook](../notebooks/spot_delta.ipynb) list the full unresolved sets. The 1,024-grid check moves the point RMSE by at most 0.000010 and preserves all eligibility and timing decisions.
+
+Geometric control keeps its lead from P10-11. The fastest eligible ATM control budgets rise from 16, 32 and 128 evaluation paths for the three price targets to 128, 512 and 2,048 for the three delta targets. A price observation tends continuously to zero at the strike. Its pathwise delta jumps at exercise, so arithmetic and geometric averages on opposite sides of the strike can leave a large residual after adjustment. In P10-13A the measured 256-grid delta control variance reduction was 45.46 at strike 100 and 12.68 at strike 120. The OTM raw delta has less variance, and plain MC has lower RMSE there at every tested path count. The weaker OTM control reduction and quote-level uncertainty still raise the budget needed at the tightest target.
+
+Among the alternatives to geometric control, chronological Sobol has the lowest eligible ATM median at the loosest price and delta targets. At the strictest ATM targets MLMC is the fastest eligible alternative in both comparisons. At the middle ATM target, Sobol is the fastest eligible price alternative and MLMC the fastest eligible delta alternative. At OTM delta 0.005, plain MC with 4,096 paths is the fastest eligible alternative at 14.307 ms. At OTM 0.0025, MLMC has no eligible configuration. The next eligible median after geometric control is Sobol at 16,384 points and 95.277 ms.
+
+### MLMC variance and allocation
+
+The table gives the median production observation variance across each strike's 128 MLMC quotes. The first column of variances is for the level-zero delta. Other columns are for differences on nested spot nodes.
+
+| Strike | 8 | 8→16 | 16→32 | 32→64 | 64→128 | 128→256 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.27821 | 0.01567 | 0.007675 | 0.003938 | 0.001751 | 0.0006791 |
+| 120 | 0.09202 | 0.007170 | 0.003632 | 0.001473 | 8.88e-8 | 1.62e-8 |
+
+| Allocation SE target | ATM median achieved SE | OTM median achieved SE |
+| ---: | ---: | ---: |
+| 0.008 | 0.007584 | 0.006899 |
+| 0.004 | 0.003902 | 0.003947 |
+| 0.002 | 0.002026 | 0.002066 |
+| 0.0015 | 0.001518 | 0.001557 |
+
+Delta corrections can jump when only one grid exercises. Rare switches produce highly skewed per-quote variance estimates. For OTM 128→256, the mean of production variance estimates is 0.000404 and the median is about 1.62e-8. The production count sits at the 256-path floor in 100 of 128 quotes on that level. Sparse switches explain how the within-quote achieved SE can look small even when repeated quote errors remain large. At the OTM 0.0015 allocation target, the median achieved SE is 0.001557, the observed RMSE is 0.002746 and the screen is 0.003756. The screen uses repeated quote errors for eligibility.
+
+### Reproduction
+
+From a clean checkout, create the virtual environment and install the pinned dependencies as in [README](../README.md#reproduce-the-baseline). Generate the full P10-13A reference CSV first. The benchmark used the existing matching reference file. The smoke run used a separate root 11401 and three quotes on the first budget of each method and strike. All 24 quotes replayed exactly.
+
+```sh
+scratch/.venv/bin/python -B delta_reference_experiment.py
+scratch/.venv/bin/python -B delta_error_cost.py --smoke
+time scratch/.venv/bin/python -B delta_error_cost.py
+scratch/.venv/bin/python -B -m unittest discover -s tests -v
+```
+
+The full run writes quote, summary, tolerance and MLMC level CSVs at `scratch/runs/p10-13b-*.csv`. The quote CSV retains the measured times, transitions and achieved MLMC SEs. The summary includes both reference scores, timing IQRs and median uncertainty. The level CSV records the pilot and production sample counts, variances, means and stream keys. All 55 tests passed. An independent CSV check recomputed scores and selections on both grids and replayed one full-run quote per configuration and strike. The run took 98.78 s elapsed with 94.955 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The separate OTM price comparison still requires its own reference.

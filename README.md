@@ -14,6 +14,18 @@ On the 256-interval base case, geometric control gave the fastest observed eligi
 
 At 0.10 the 16- and 32-path timings were close. The finer reference gave the same selections. The plot and tolerance table cover plain MC, geometric control, scrambled Sobol and MLMC. [Executed comparison notebook](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-atm-price-accuracy-and-cost)
 
+## Matched spot-delta comparison
+
+On the same 256-interval grid, geometric control gave the fastest eligible median at all three RMSE targets at strikes 100 and 120. The 1,024-interval sensitivity check preserved all selections.
+
+| Delta RMSE target | Strike 100 evaluation paths / median ms | Strike 120 evaluation paths / median ms |
+| ---: | ---: | ---: |
+| 0.010 | 128 / 2.162 | 128 / 2.108 |
+| 0.005 | 512 / 3.967 | 512 / 3.936 |
+| 0.0025 | 2,048 / 10.954 | 4,096 / 20.735 |
+
+Each quote includes its own 256-path coefficient fit. At strike 120, the 2,048-path configuration had point RMSE 0.002071 and its uncertainty screen was 0.002542. [Executed spot delta notebook](notebooks/spot_delta.ipynb) · [Methodology and run commands](docs/methodology.md#matched-spot-delta-accuracy-and-cost)
+
 ## Fixed-grid spot delta
 
 The ATM pathwise delta was **0.546233424** with SE **0.002060295** on 256 intervals. The common-shock sweep resolved a negative gap for the five-unit bump. The smaller paired intervals span zero. [Executed spot delta notebook](notebooks/spot_delta.ipynb) · [Derivation and sweep](docs/methodology.md#pathwise-spot-delta)

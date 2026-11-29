@@ -11,6 +11,7 @@ import numpy as np
 
 from asian_mc import (
     MonteCarloEstimate,
+    PathObservation,
     PlainAsianMonteCarlo,
     base_case_pricer,
     normal_sampling_interval_95,
@@ -49,11 +50,12 @@ class LevelMeasurement:
     def measure(
         cls, pricer: PlainAsianMonteCarlo, seed: np.random.SeedSequence, *,
         coarse_intervals: int | None, fine_intervals: int, n_paths: int, batch_size: int,
+        observe: PathObservation | None = None,
     ) -> "LevelMeasurement":
         sampler = CoupledGridPilot(pricer, n_paths=n_paths, batch_size=batch_size)
         rng = np.random.Generator(np.random.PCG64(seed))
         estimate, seconds = sampler.measure_level(
-            rng, fine_intervals=fine_intervals, coarse_intervals=coarse_intervals
+            rng, fine_intervals=fine_intervals, coarse_intervals=coarse_intervals, observe=observe
         )
         return cls(coarse_intervals, fine_intervals, n_paths, seed.spawn_key, estimate, seconds)
 
@@ -74,8 +76,12 @@ class MultilevelRun:
     production_seconds: float
 
     @property
-    def price(self) -> float:
+    def mean(self) -> float:
         return fsum(level.estimate.price for level in self.production)
+
+    @property
+    def price(self) -> float:
+        return self.mean
 
     @property
     def predicted_se(self) -> float:
@@ -122,14 +128,14 @@ class MultilevelMonteCarlo:
             raise ValueError("Use at least two pilot paths and a batch size from 1 to 4,096.")
 
     def _measure_levels(
-        self, seed: np.random.SeedSequence, counts: Sequence[int]
+        self, seed: np.random.SeedSequence, counts: Sequence[int], observe: PathObservation | None
     ) -> tuple[LevelMeasurement, ...]:
         grids = self.interval_counts
         children = seed.spawn(len(grids))
         return tuple(
             LevelMeasurement.measure(
                 self.pricer, child, coarse_intervals=coarse, fine_intervals=fine,
-                n_paths=n_paths, batch_size=self.batch_size,
+                n_paths=n_paths, batch_size=self.batch_size, observe=observe,
             )
             for coarse, fine, n_paths, child in zip(
                 (None, *grids[:-1]), grids, counts, children, strict=True
@@ -137,18 +143,19 @@ class MultilevelMonteCarlo:
         )
 
     def run(
-        self, pilot_seed: np.random.SeedSequence, production_seed: np.random.SeedSequence
+        self, pilot_seed: np.random.SeedSequence, production_seed: np.random.SeedSequence,
+        *, observe: PathObservation | None = None,
     ) -> MultilevelRun:
         """Fit counts on one stream group and freeze them for independent production."""
         start = perf_counter()
-        pilot = self._measure_levels(pilot_seed, (self.pilot_paths,) * len(self.interval_counts))
+        pilot = self._measure_levels(pilot_seed, (self.pilot_paths,) * len(self.interval_counts), observe)
         counts = allocate_counts(
             [level.estimate.sample_variance for level in pilot], self.interval_counts, eps=self.eps
         )
         pilot_seconds = perf_counter() - start
 
         start = perf_counter()
-        production = self._measure_levels(production_seed, counts)
+        production = self._measure_levels(production_seed, counts, observe)
         production_seconds = perf_counter() - start
         return MultilevelRun(pilot, production, pilot_seconds, production_seconds)
 

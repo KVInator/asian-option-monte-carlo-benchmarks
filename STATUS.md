@@ -1,22 +1,24 @@
 # Current checkpoint
 
-## P10-13A · Spot-delta references
+## P10-13B · Matched spot-delta accuracy and cost
 
-Run from the repository root in the existing virtual environment.
+Geometric control gave the fastest eligible quote at all six strike-by-target combinations. At delta RMSE 0.0025, strike 100 selected 2,048 evaluation paths (RMSE 0.001911, screen 0.002438, median 10.954 ms) and strike 120 selected 4,096 (RMSE 0.001481, screen 0.001942, median 20.735 ms). The 1,024-grid check preserved every eligible set. The comparison targets fixed-grid delta.
+
+Run from the repository root. Use the existing virtual environment. For a clean checkout, first run `python3 -m venv scratch/.venv` and `scratch/.venv/bin/python -m pip install -r notebooks/requirements.txt`.
 
 ```sh
-scratch/.venv/bin/python -B delta_reference_experiment.py --smoke
 scratch/.venv/bin/python -B delta_reference_experiment.py
+scratch/.venv/bin/python -B spot_delta_experiment.py
+scratch/.venv/bin/python -B delta_error_cost.py --smoke
+time scratch/.venv/bin/python -B delta_error_cost.py
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The 256-interval scoring references are **0.550323123** at strike 100 and **0.081830203** at strike 120. The main 1,024-interval candidates are **0.550297792** and **0.081857826**. All six main estimates meet the **0.00025** sampling half-width budget. All four independent estimates miss it. The independent 1,024-grid checks differ from the main estimates by −0.2997 and −0.0999 combined SEs (main minus independent). All paired refinement intervals span zero.
-
-The full design kept the requested path counts and used PCG64 seed 113 and batches of 2,048. Smoke replay verified the saved statistics. All 52 tests passed, including central differentiation of the geometric price, deterministic equality and the one-interval arithmetic delta. The reference, refinement and diagnostic CSVs are under `scratch/runs/p10-13a-*.csv`. [Methodology and tables](docs/methodology.md#controlled-spot-delta-references) · [Executed delta notebook](notebooks/spot_delta.ipynb)
+The first two commands regenerate the input CSVs for a clean checkout. This checkpoint reused the verified P10-13A and P10-12 artifacts. The benchmark recorded 1,024 quotes at PCG64 root 114 and took 98.78 s on macOS 27.2.1 arm64 with Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The maximum Sobol probe peaked at 242.4 MiB RSS. The matrix and batching stayed as specified. All 55 tests passed. All 24 smoke quotes and one full quote per configuration and strike replayed exactly. The CSV check recomputed scores on both grids and verified all 1,536 MLMC level rows. Evidence is under `scratch/runs/p10-13b-*.csv`. [Methodology and decisions](docs/methodology.md#matched-spot-delta-accuracy-and-cost)
 
 ### Re-execute the notebook
 
-Generate the original fixed-grid sweep with `scratch/.venv/bin/python -B spot_delta_experiment.py` when its CSV needs regenerating. Generate the new reference CSVs with the command above. The notebook ran in a fresh virtual-environment kernel with ipykernel 7.4.0 and Matplotlib 3.10.8. The terminal runner used nbclient 0.8.0 and nbformat 5.10.4.
+The [executed notebook](notebooks/spot_delta.ipynb) uses ipykernel 7.4.0 and Matplotlib 3.10.8 in the virtual environment. The following runner uses nbclient 0.8.0 and nbformat 5.10.4 in the terminal Python. Install the kernel once per checkout.
 
 ```sh
 scratch/.venv/bin/python -B -m ipykernel install --prefix "$PWD/scratch/cache/jupyter" --name asian-price
@@ -37,4 +39,4 @@ PY
 
 ## Next step
 
-**P10-13B · Matched delta accuracy and cost.** Compare all four methods at delta RMSE targets 0.010, 0.005, and 0.0025 using the 256-grid ATM and OTM references. The OTM price comparison remains a separate release item. [Roadmap](ROADMAP.md)
+**P10-14 · Release verification.** Reproduce the release configuration from a clean checkout and consolidate the findings. The separate OTM price comparison remains a release item and needs its own reference. [Roadmap](ROADMAP.md)

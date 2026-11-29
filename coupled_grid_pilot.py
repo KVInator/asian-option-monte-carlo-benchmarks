@@ -9,7 +9,7 @@ from time import perf_counter
 import numpy as np
 from numpy.typing import NDArray
 
-from asian_mc import MonteCarloEstimate, PlainAsianMonteCarlo, base_case_pricer
+from asian_mc import MonteCarloEstimate, PathObservation, PlainAsianMonteCarlo, base_case_pricer
 from paired_grid_pilot import PairedGridPilot
 from pilot_csv import write_csv
 
@@ -34,23 +34,25 @@ class CoupledGridPilot:
         return self.pricer.model.paths_from_shocks(rng.standard_normal((n_paths, intervals)))
 
     def measure_level(
-        self, rng: np.random.Generator, *, fine_intervals: int, coarse_intervals: int | None
+        self, rng: np.random.Generator, *, fine_intervals: int, coarse_intervals: int | None,
+        observe: PathObservation | None = None,
     ) -> tuple[MonteCarloEstimate, float]:
-        """Measure the discounted payoff or one coupled correction and its sample time."""
+        """Measure a base observation or a coupled correction and its sampling time."""
         if fine_intervals < 1:
             raise ValueError("Expected a positive fine interval count.")
         pair = (
             PairedGridPilot(self.pricer, (coarse_intervals, fine_intervals))
             if coarse_intervals is not None else None
         )
+        evaluate = self.pricer.discounted_payoffs if observe is None else observe
         sample = np.empty(self.n_paths)
         before = perf_counter()
         for start, stop in self._batches():
             paths = self._paths(rng, stop - start, fine_intervals)
             if pair is None:
-                sample[start:stop] = self.pricer.discounted_payoffs(paths)
+                sample[start:stop] = evaluate(paths)
             else:
-                sample[start:stop] = pair.corrections(paths)[:, 0]
+                sample[start:stop] = pair.corrections(paths, observe=evaluate)[:, 0]
             del paths
         compute_seconds = perf_counter() - before
         return MonteCarloEstimate.from_discounted_payoffs(sample), compute_seconds

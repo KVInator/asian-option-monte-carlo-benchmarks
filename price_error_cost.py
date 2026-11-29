@@ -20,6 +20,7 @@ from price_benchmark import (
     CandidateScore,
     PriceBenchmark,
     PriceReference,
+    Quote,
     ToleranceResult,
 )
 
@@ -58,6 +59,14 @@ def read_references(path: Path, pricer: PlainAsianMonteCarlo) -> tuple[PriceRefe
 
 def candidate_fields(candidate: Candidate) -> dict[str, str | int | float]:
     return dict(configuration=candidate.label, method=candidate.method, budget=candidate.budget)
+
+
+def quote_fields(quote: Quote, quantity: str = "price") -> dict[str, object]:
+    return {
+        "candidate_index": quote.candidate_index, "replication": quote.replication,
+        "execution_order": quote.execution_order, "spawn_key": json.dumps(quote.spawn_key),
+        quantity: quote.price, "seconds": quote.seconds, "transitions": quote.transitions,
+    }
 
 
 def score_fields(score: CandidateScore) -> dict[str, float | str | int]:
@@ -123,7 +132,7 @@ def run_benchmark(benchmark: PriceBenchmark, output: Path) -> None:
     )
     quote_rows = [
         dict(**settings, **candidate_fields(benchmark.candidates[quote.candidate_index]),
-             **(asdict(quote) | {"spawn_key": json.dumps(quote.spawn_key)}))
+             **quote_fields(quote))
         for quote in quotes
     ]
     score_rows = [

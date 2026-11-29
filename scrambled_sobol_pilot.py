@@ -1,7 +1,7 @@
 """Compare sampling dispersion and compute time on one arithmetic Asian grid."""
 
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
 from math import fsum, sqrt
@@ -79,13 +79,25 @@ def replication_price(
     batch_size: int | None = None,
 ) -> float:
     """Return one fixed-grid price using the specified sampling design and seed."""
+    return replication_mean(
+        pricer.discounted_payoffs_from_shocks, method, n_paths=n_paths, n_intervals=n_intervals,
+        root_seed=root_seed, spawn_key=spawn_key, batch_size=batch_size,
+    )
+
+
+def replication_mean(
+    from_shocks: Callable[[NDArray[np.float64]], NDArray[np.float64]], method: SamplingMethod, *,
+    n_paths: int, n_intervals: int, root_seed: int, spawn_key: tuple[int, ...],
+    batch_size: int | None = None,
+) -> float:
+    """Average one observation per shock row with bounded batches from a single design."""
     rng = replication_generator(root_seed, spawn_key)
     if batch_size is None:
         batch_size = n_paths
     batches = method.shock_batches(
         rng, n_paths=n_paths, n_intervals=n_intervals, batch_size=batch_size
     )
-    return fsum(pricer.discounted_payoffs_from_shocks(shocks).sum() for shocks in batches) / n_paths
+    return fsum(from_shocks(shocks).sum() for shocks in batches) / n_paths
 
 
 @dataclass(frozen=True)

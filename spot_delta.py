@@ -28,6 +28,10 @@ class AsianSpotDelta:
         self._validate_averages(averages)
         return self.call.discount_factor * (averages / self.initial_spot) * (averages > self.call.strike)
 
+    def from_paths(self, paths: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Evaluate one arithmetic call delta per equally spaced path row."""
+        return self.pathwise(self.call.average_paths(paths))
+
     def central_bump(
         self, averages: NDArray[np.float64], h: float
     ) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:

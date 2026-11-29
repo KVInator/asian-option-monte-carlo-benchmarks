@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from asian_mc import MonteCarloEstimate, PlainAsianMonteCarlo, base_case_pricer
+from asian_mc import MonteCarloEstimate, PathObservation, PlainAsianMonteCarlo, base_case_pricer
 from pilot_csv import write_csv
 
 
@@ -39,19 +39,24 @@ class PairedGridPilot:
     def grid_pairs(self) -> tuple[tuple[int, int], ...]:
         return tuple(zip(self.interval_counts, self.interval_counts[1:]))
 
-    def payoffs_on_grids(self, finest_paths: NDArray[np.float64]) -> Iterator[NDArray[np.float64]]:
-        """Yield one discounted payoff vector per grid, in increasing grid order."""
+    def payoffs_on_grids(
+        self, finest_paths: NDArray[np.float64], *, observe: PathObservation | None = None
+    ) -> Iterator[NDArray[np.float64]]:
+        """Evaluate the payoff or supplied observable on each nested grid in order."""
         finest_intervals = self.interval_counts[-1]
         if finest_paths.ndim != 2 or finest_paths.shape[1] != finest_intervals + 1:
             raise ValueError("Expected one spot column per finest-grid node, including endpoints.")
 
+        evaluate = self.pricer.discounted_payoffs if observe is None else observe
         for intervals in self.interval_counts:
             stride = finest_intervals // intervals
-            yield self.pricer.discounted_payoffs(finest_paths[:, ::stride])
+            yield evaluate(finest_paths[:, ::stride])
 
-    def corrections(self, finest_paths: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return fine-minus-coarse discounted payoffs, one column per grid pair."""
-        payoffs = self.payoffs_on_grids(finest_paths)
+    def corrections(
+        self, finest_paths: NDArray[np.float64], *, observe: PathObservation | None = None
+    ) -> NDArray[np.float64]:
+        """Return fine-minus-coarse observations, one column per grid pair."""
+        payoffs = self.payoffs_on_grids(finest_paths, observe=observe)
         coarse_payoffs = next(payoffs)
         differences = np.empty((finest_paths.shape[0], len(self.grid_pairs)), dtype=np.float64)
         for column, fine_payoffs in enumerate(payoffs):
