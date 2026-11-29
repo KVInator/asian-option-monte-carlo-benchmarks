@@ -60,7 +60,7 @@ Each milestone introduces one calculation or experiment. In each handoff, give t
 | **P10-13B** | Do the price conclusions carry over to delta? Compare all four methods on the matched ATM and OTM cases using the fixed-grid references. | A delta error-versus-cost chart, tolerance outcomes, and an explanation of observed differences using the 0.010, 0.005, and 0.0025 delta RMSE targets. |
 | **P10-14A** | How precisely can the strike-120 price be resolved? Build 256-interval scoring and 1,024-interval sensitivity references using geometric control. | Sampling half-width checks at both grids, independent same-grid comparisons, and paired grid refinements. |
 | **P10-14B** | Which configurations give the fastest eligible strike-120 price quotes? Compare the four methods on the common 256-interval grid using the P10-14A references. | Matched price error-versus-cost results, tolerance selections and sensitivity to the 1,024-interval reference. |
-| **P10-14C** | What can a reviewer reproduce and conclude? Run the documented release configuration from a clean checkout. | Passing checks, retained reproducible evidence, and a concise methodology and findings report. Claims name the tested cases, error and cost metrics, and uncertainty. |
+| **P10-14C** | What can a reviewer reproduce and conclude? Run the documented release configuration from a clean checkout. | [Verified release](docs/methodology.md#clean-checkout-release-verification) with 57 passing tests, four executed notebooks and all 12 benchmark decisions audited. |
 
 ## Experiment design
 

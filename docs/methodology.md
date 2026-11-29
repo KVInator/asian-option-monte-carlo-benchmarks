@@ -73,7 +73,7 @@ Only the 8-to-16 interval excludes zero at the nominal, pointwise 95% level. The
 
 A constant path at spot 110 with strike 100 and rate 5% has discounted payoff $10e^{-0.05}$. Tests check this exact value and zero sampling dispersion in the Monte Carlo wrapper. A separate European terminal-payoff check exercises the simulated terminal distribution and discounting against Black–Scholes. It gave 9.29812531 against an analytical value of 9.22700551, a difference of +1.3084 estimated standard errors. The paired-grid tests verify the sign and uncertainty on two hand-calculated paths, zero corrections on constant paths, and agreement across batch sizes.
 
-The seeded demo and pilot tables use the [documented commands](../README.md#reproduce-the-baseline). The [notebook](../notebooks/plain_mc_baseline.ipynb) reads the generated CSVs for plotting. The captured tables and figures were reproduced from the [plain Monte Carlo baseline commit](https://github.com/KVInator/asian-option-simulation-benchmarks/commit/0dd9486c108c0c9c605f82bd1da7741268ed088a). Wall times in the first table come from the recorded Mac run.
+Run the seeded demo with `scratch/.venv/bin/python -B asian_mc.py`. Regenerate the pilot tables using the [release commands](../README.md#reproduce-the-release). The [notebook](../notebooks/plain_mc_baseline.ipynb) reads the generated CSVs for plotting. The original pilot evidence was produced from the [plain Monte Carlo baseline commit](https://github.com/KVInator/asian-option-simulation-benchmarks/commit/0dd9486c108c0c9c605f82bd1da7741268ed088a). Wall times in the first table come from the recorded Mac run.
 
 ## Geometric Asian control variate
 
@@ -501,7 +501,7 @@ Delta corrections can jump when only one grid exercises. Rare switches produce h
 
 ### Reproduction
 
-From a clean checkout, create the virtual environment and install the pinned dependencies as in [README](../README.md#reproduce-the-baseline). Generate the full P10-13A reference CSV first. The benchmark used the existing matching reference file. The smoke run used a separate root 11401 and three quotes on the first budget of each method and strike. All 24 quotes replayed exactly.
+From a clean checkout, create the virtual environment and install the pinned dependencies as in [README](../README.md#reproduce-the-release). Generate the full P10-13A reference CSV first. The benchmark used the existing matching reference file. The smoke run used a separate root 11401 and three quotes on the first budget of each method and strike. All 24 quotes replayed exactly.
 
 ```sh
 scratch/.venv/bin/python -B delta_reference_experiment.py
@@ -606,4 +606,57 @@ time scratch/.venv/bin/python -B price_error_cost.py --strike 120
 scratch/.venv/bin/python -B -m unittest discover -s tests -v
 ```
 
-The full run took 60.85 s elapsed with 57.824 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The full-run quote, summary, tolerance and audit CSVs are `scratch/runs/p10-14b-*.csv`. All 57 tests passed. A separate check reproduced the scores and flags on both grids, replayed the 12 smoke quotes and replayed one full quote per configuration at both strikes. The original ATM CSVs were preserved byte for byte. The fresh-kernel notebook reads the saved price evidence for both contracts. Its ATM timings come from the local replay CSVs, while the P10-11 methodology table retains the original published timings. [Executed notebook](../notebooks/price_error_cost.ipynb)
+The full run took 60.85 s elapsed with 57.824 s summed quote time on macOS 27.2.1 arm64, Python 3.11.8, NumPy 2.3.1 and SciPy 1.17.0. The full-run quote, summary, tolerance and audit CSVs are `scratch/runs/p10-14b-*.csv`. All 57 tests passed. A separate check reproduced the scores and flags on both grids, replayed the 12 smoke quotes and replayed one full quote per configuration at both strikes. The original ATM CSVs were preserved byte for byte. The original notebook used the local ATM replay CSVs. The refreshed notebook uses both sets of [release-run measurements](#clean-checkout-release-verification). [Executed notebook](../notebooks/price_error_cost.ipynb)
+
+## Clean-checkout release verification
+
+The release run started in a detached checkout of `c253575fbc307b276c3247dd5073db0c79ba0d2b` with the release notebook dependency pins applied before installing and running the [README reproduction block](../README.md#reproduce-the-release). The estimators and experiment settings are unchanged from that source commit. The environment was macOS 27.2.1 arm64 with Python 3.11.8, NumPy 2.3.1, SciPy 1.17.0, Matplotlib 3.10.8, ipykernel 7.4.0, nbclient 0.8.0 and nbformat 5.10.4. The worktree's `scratch/runs/dependencies.txt` records the full installed set.
+
+The scored model is risk-neutral GBM with spot 100, maturity one year, rate 5%, dividend yield 2% and annualized volatility 20%, at strikes 100 and 120. Price and pathwise spot delta use a 256-interval trapezoidal average including both endpoints. The [scoring rule](#accuracy-and-selection) uses absolute RMSE. One-shot median wall time covers an independent quote from method setup through estimation, including the geometric fit, Sobol scramble or MLMC allocation where applicable. Warm-ups, reference construction, audits and CSV writes run outside quote timing.
+
+| Quantity | Strike | 256-grid reference | 95% half-width | 1,024-grid reference | 95% half-width |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Price | 100 | 5.179607625056 | 0.001100306 | 5.179616729709 | 0.001100379 |
+| Price | 120 | 0.432620592429 | 0.000602863 | 0.432625508277 | 0.000602937 |
+| Delta | 100 | 0.550323122556 | 0.000149767 | 0.550297791630 | 0.000149477 |
+| Delta | 120 | 0.081830202851 | 0.000163433 | 0.081857826285 | 0.000163777 |
+
+Both main price references at each strike meet the 0.00125 half-width budget. Both main delta references at each strike meet the 0.00025 budget. The independent 1,024-grid delta checks use wider sampling intervals and miss that budget. The 1,024→2,048 paired intervals span zero for all four cases. In the ATM price run, the main 512→1,024 correction resolves a small positive difference at the pointwise 95% level. All paired intervals in the strike-120 price and both delta reference runs span zero. These grid comparisons leave continuous-averaging bias unresolved.
+
+### Reproduced selections
+
+Geometric control had the lowest eligible median for every case below. Each row uses 32 independent quotes and includes a fresh 256-path coefficient fit. The time intervals are 95% bootstrap intervals for the medians.
+
+| Quantity | Strike | Absolute RMSE target | Evaluation paths | Point RMSE | Screen | Median ms [95% bootstrap interval] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Price | 100 | 0.1 | 16 paths | 0.048270 | 0.057758 | 1.602 [1.518, 1.736] |
+| Price | 100 | 0.05 | 32 paths | 0.030169 | 0.037691 | 1.670 [1.594, 1.745] |
+| Price | 100 | 0.025 | 128 paths | 0.019095 | 0.024058 | 2.063 [1.961, 2.232] |
+| Price | 120 | 0.1 | 16 paths | 0.054860 | 0.073084 | 1.570 [1.503, 1.641] |
+| Price | 120 | 0.05 | 32 paths | 0.030219 | 0.036073 | 1.690 [1.605, 1.783] |
+| Price | 120 | 0.025 | 128 paths | 0.017465 | 0.023433 | 1.909 [1.845, 2.011] |
+| Delta | 100 | 0.01 | 128 paths | 0.006748 | 0.008840 | 2.235 [2.144, 2.301] |
+| Delta | 100 | 0.005 | 512 paths | 0.003248 | 0.003928 | 4.075 [3.947, 4.116] |
+| Delta | 100 | 0.0025 | 2,048 paths | 0.001911 | 0.002438 | 11.251 [11.054, 11.477] |
+| Delta | 120 | 0.01 | 128 paths | 0.006155 | 0.007159 | 2.250 [2.162, 2.344] |
+| Delta | 120 | 0.005 | 512 paths | 0.003325 | 0.004001 | 3.986 [3.931, 4.062] |
+| Delta | 120 | 0.0025 | 4,096 paths | 0.001481 | 0.001942 | 21.094 [20.870, 21.681] |
+
+All 12 winning configurations agree with the earlier published benchmarks. Replacing the 256-grid references with 1,024-grid references leaves every winning configuration, eligible set and flag unchanged. The maximum point RMSE change across configurations is 0.00000432 for strike-100 price, 0.00000230 for strike-120 price, 0.00001000 for strike-100 delta and 0.00000752 for strike-120 delta.
+
+The 16- and 32-path price-control medians overlap at target 0.10 at both strikes, as in the published runs. The overlap was absent in the most recent saved local strike-120 price replay. The sole reversal of raw median order relative to the saved comparison CSVs is between the strike-120 delta MLMC SE 0.004 and geometric control with 4,096 evaluation paths. The earlier saved medians were 20.655 and 20.759 ms, respectively. The release medians were 21.432 and 21.094 ms. This leaves the selections unchanged and matches the order of the original published pair (20.769 and 20.735 ms, respectively). The full notebooks retain the current timing and unresolved-eligibility flags. At the tightest strike-120 delta target, the 2,048-path control remains unresolved with RMSE 0.002071 and screen 0.002542.
+
+### Evidence and provenance
+
+The audit used the 2,048 complete quote rows and their recorded seeds to recompute all 64 point RMSEs, bootstrap screens, median intervals and transition medians. It checked all 12 decisions and their unresolved and timing flags under both reference grids. The seeded fields of 3,747 rows in 19 input, summary and audit CSVs were compared with the prior local evidence using absolute and relative tolerances of 1e-12 for floating-point results and exact labels, stream keys and counts. This tolerance is well below the displayed price and delta precision and the uncertainty governing eligibility. The largest numeric difference was 8.88e-16, in a fixed-grid pilot payoff estimate. All scored quote values and transition counts reproduced exactly. The tolerance CSVs were audited independently, with wall times and overlap flags evaluated for each run.
+
+The release table above and the refreshed notebooks share the following inputs from the detached checkout. Earlier tables in this document retain their milestone measurements and commands.
+
+| Release notebook | CSVs under the worktree's `scratch/runs/` |
+| --- | --- |
+| [Plain MC baseline](../notebooks/plain_mc_baseline.ipynb) | `p10-04-fixed-grid.csv`, `p10-05-paired-grid.csv` |
+| [Price references](../notebooks/price_reference.ipynb) | `p10-07-reference.csv`, `p10-07-diagnostics.csv`, `p10-14a-reference.csv`, `p10-14a-diagnostics.csv` |
+| [Matched prices](../notebooks/price_error_cost.ipynb) | `p10-11-*` and `p10-14b-*` summary and tolerance CSVs |
+| [Spot delta](../notebooks/spot_delta.ipynb) | `p10-12-spot-delta.csv`, `p10-13a-*.csv`, `p10-13b-*` summary and tolerance CSVs |
+
+The release evidence lives under `scratch/p10-14c-checkout/scratch/runs/` in the verification workspace. It includes `source-commit.txt`, `dependencies.txt`, the reproduction and audit logs, and `p10-14c-manifest.sha256`. The README sequence regenerates the numerical evidence and measures new wall times.

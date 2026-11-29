@@ -1,77 +1,83 @@
 # Asian Option Simulation Benchmarks
 
-How much computation does it take to estimate the price or spot delta of a continuously averaged arithmetic Asian call to a stated tolerance? The benchmark starts with risk-neutral geometric Brownian motion (GBM). It compares simulation methods on the same contract and tracks two sources of numerical error: sampling uncertainty and the bias from approximating the time average on a grid.
+The release compares plain Monte Carlo, Monte Carlo with a geometric Asian control, scrambled Sobol and multilevel Monte Carlo for fixed-strike arithmetic Asian calls. The synthetic case uses risk-neutral GBM with initial spot 100, maturity one year, rate 5%, dividend yield 2% and annualized volatility 20%. The strikes are 100 and 120.
 
-## Matched ATM price comparison
+## Release findings
 
-On the 256-interval base case, geometric control gave the fastest observed eligible median at each RMSE target. Every quote includes a fresh 256-path coefficient fit. Each row uses 32 independent quotes on macOS arm64.
+The comparisons score price and pathwise spot delta on the same 256-interval trapezoidal grid, including both endpoints. The targets are absolute RMSE in price units or delta units. A configuration qualifies when the 95th percentile of bootstrapped quote RMSE plus the reference sampling half-width is at or below the target.
 
-| RMSE target | Evaluation paths | Point RMSE | Eligibility screen | Median quote (ms) |
-| ---: | ---: | ---: | ---: | ---: |
-| 0.10 | 16 | 0.04827 | 0.05776 | 1.512 |
-| 0.05 | 32 | 0.03017 | 0.03769 | 1.578 |
-| 0.025 | 128 | 0.01910 | 0.02406 | 1.940 |
+One-shot cost is the median wall time of 32 independent quotes per configuration. The timer covers setup through estimation, including the geometric control fit, Sobol scrambling or MLMC allocation as applicable. Reference construction, warm-up, audits and file writes run outside quote timing.
 
-At 0.10 the 16- and 32-path timings were close. The finer reference gave the same selections. The plot and tolerance table cover plain MC, geometric control, scrambled Sobol and MLMC. [Executed comparison notebook](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-atm-price-accuracy-and-cost)
+Geometric control gave the lowest observed eligible median in all 12 cases in the clean-checkout run. The table gives evaluation paths and median milliseconds. Every controlled quote also pays for a fresh 256-path fit.
 
-## Matched strike-120 price comparison
+| Quantity | Absolute RMSE target | Strike 100 paths / ms | Strike 120 paths / ms |
+| --- | ---: | ---: | ---: |
+| Price | 0.10 | 16 / 1.602 | 16 / 1.570 |
+| Price | 0.05 | 32 / 1.670 | 32 / 1.690 |
+| Price | 0.025 | 128 / 2.063 | 128 / 1.909 |
+| Delta | 0.010 | 128 / 2.235 | 128 / 2.250 |
+| Delta | 0.005 | 512 / 4.075 | 512 / 3.986 |
+| Delta | 0.0025 | 2,048 / 11.251 | 4,096 / 21.094 |
 
-Geometric control selected the same evaluation budgets at strike 120 on the same absolute RMSE scale. Each quote includes an independent 256-path fit.
+At the 0.10 price target, median timing intervals overlap for the 16- and 32-path configurations at both strikes. Using the 1,024-grid references preserved all selections and eligibility flags. Bias relative to continuous averaging remains unresolved. [Release audit, uncertainty and timing changes](docs/methodology.md#clean-checkout-release-verification)
 
-| RMSE target | Evaluation paths | Point RMSE | Eligibility screen | Median quote (ms) |
-| ---: | ---: | ---: | ---: | ---: |
-| 0.10 | 16 | 0.05486 | 0.07308 | 1.540 |
-| 0.05 | 32 | 0.03022 | 0.03607 | 1.638 |
-| 0.025 | 128 | 0.01746 | 0.02343 | 1.925 |
+## Notebooks
 
-At 0.10 the 16- and 32-path median intervals overlap. The 1,024-grid reference preserved every eligibility decision. [Executed ATM and OTM comparison](notebooks/price_error_cost.ipynb) · [Methodology and run commands](docs/methodology.md#matched-strike-120-price-accuracy-and-cost)
+- [Plain Monte Carlo baseline](notebooks/plain_mc_baseline.ipynb) covers fixed-grid sampling and paired grid refinements.
+- [Price references](notebooks/price_reference.ipynb) shows the controlled references and independent checks at both strikes.
+- [Matched price accuracy and cost](notebooks/price_error_cost.ipynb) shows price error versus time and tolerance selections.
+- [Spot delta](notebooks/spot_delta.ipynb) covers the bump check, references and matched accuracy versus cost.
 
-## Matched spot-delta comparison
+## Reproduce the release
 
-On the same 256-interval grid, geometric control gave the fastest eligible median at all three RMSE targets at strikes 100 and 120. The 1,024-interval sensitivity check preserved all selections.
-
-| Delta RMSE target | Strike 100 evaluation paths / median ms | Strike 120 evaluation paths / median ms |
-| ---: | ---: | ---: |
-| 0.010 | 128 / 2.162 | 128 / 2.108 |
-| 0.005 | 512 / 3.967 | 512 / 3.936 |
-| 0.0025 | 2,048 / 10.954 | 4,096 / 20.735 |
-
-Each quote includes its own 256-path coefficient fit. At strike 120, the 2,048-path configuration had point RMSE 0.002071 and its uncertainty screen was 0.002542. [Executed spot delta notebook](notebooks/spot_delta.ipynb) · [Methodology and run commands](docs/methodology.md#matched-spot-delta-accuracy-and-cost)
-
-## Fixed-grid spot delta
-
-The ATM pathwise delta was **0.546233424** with SE **0.002060295** on 256 intervals. The common-shock sweep resolved a negative gap for the five-unit bump. The smaller paired intervals span zero. [Executed spot delta notebook](notebooks/spot_delta.ipynb) · [Derivation and sweep](docs/methodology.md#pathwise-spot-delta)
-
-## Plain Monte Carlo baseline
-
-The base case is an at-the-money call with spot and strike 100, one-year maturity, a 5% continuously compounded risk-free rate, a 2% dividend yield and 20% annualized volatility. The simulator samples exact GBM values at grid nodes and uses the trapezoidal rule for the arithmetic average.
-
-| Experiment | Result | Interpretation |
-| --- | --- | --- |
-| Seeded price, 16,384 paths and 64 intervals | Price **5.13332146**. Standard error **0.05912383**. Approximate 95% sampling interval **[5.01743875, 5.24920417]**. | The interval targets the expected discounted payoff on the 64-interval grid. |
-| Fixed grid, 16 replications per sample size | RMS standard error **0.237472 → 0.118536 → 0.058975** at **1,024 → 4,096 → 16,384** paths. | Each quadrupling of the path count roughly halved the reported standard error. |
-| Paired grid refinement, 65,536 paths | **8→16** intervals changed the mean payoff by **+0.00461420**, with a pointwise 95% sampling interval of **[+0.00099279, +0.00823561]**. | The four finer pairs have intervals that span zero. Bias relative to continuous averaging remains unresolved. |
-
-[Methodology and results](docs/methodology.md) gives the pricing equations, experimental settings, full tables, validation checks and interpretation. The [baseline notebook](notebooks/plain_mc_baseline.ipynb) plots the sampling and refinement results from the generated CSVs.
-
-## Reproduce the baseline
-
-Create a virtual environment and install the pinned dependencies once per checkout.
+Run this block from the root of a fresh checkout, or a detached worktree of the release commit. Use Python 3.11.8, as in the verified macOS arm64 run. If needed, set `RELEASE_PYTHON` to that interpreter's absolute path. The block creates a fresh virtual environment, runs the tests and all notebook inputs in order, and executes each notebook in its own kernel. Generated CSVs, dependency records and caches go under `scratch/`. The notebook outputs are updated in the verification checkout.
 
 ```sh
-python3 -m venv scratch/.venv
-scratch/.venv/bin/python -m pip install -r requirements.txt
+(
+set -eu
+mkdir -p scratch/runs scratch/cache
+git rev-parse HEAD > scratch/runs/source-commit.txt
+release_python="${RELEASE_PYTHON:-python3}"
+"$release_python" --version
+"$release_python" -m venv scratch/.venv
+export PIP_CACHE_DIR="$PWD/scratch/cache/pip"
+py=scratch/.venv/bin/python
+"$py" -m pip install -r notebooks/requirements.txt
+"$py" -m pip check
+"$py" -m pip freeze > scratch/runs/dependencies.txt
+
+"$py" -B -m unittest discover -s tests -v
+"$py" -B fixed_grid_pilot.py
+"$py" -B paired_grid_pilot.py
+"$py" -B reference_experiment.py
+"$py" -B otm_reference_experiment.py
+"$py" -B price_error_cost.py
+"$py" -B price_error_cost.py --strike 120
+"$py" -B spot_delta_experiment.py
+"$py" -B delta_reference_experiment.py
+"$py" -B delta_error_cost.py
+
+export JUPYTER_PATH="$PWD/scratch/cache/jupyter/share/jupyter"
+export JUPYTER_RUNTIME_DIR="$PWD/scratch/cache/jupyter"
+export JUPYTER_CONFIG_DIR="$PWD/scratch/cache/jupyter/config"
+export IPYTHONDIR="$PWD/scratch/cache/ipython"
+export MPLCONFIGDIR="$PWD/scratch/cache/matplotlib"
+export PYTHONDONTWRITEBYTECODE=1
+"$py" -B -m ipykernel install --prefix "$PWD/scratch/cache/jupyter" --name asian-release
+"$py" -B - <<'PY'
+from pathlib import Path
+
+import nbformat
+from nbclient import NotebookClient
+
+for path in sorted(Path("notebooks").glob("*.ipynb")):
+    book = nbformat.read(path, as_version=4)
+    NotebookClient(book, kernel_name="asian-release", timeout=60, record_timing=False).execute()
+    nbformat.validate(book)
+    nbformat.write(book, path)
+    print(f"Executed {path}")
+PY
+)
 ```
-
-Run these commands from the repository root using the existing environment.
-
-```sh
-scratch/.venv/bin/python -B asian_mc.py
-scratch/.venv/bin/python -B fixed_grid_pilot.py
-scratch/.venv/bin/python -B paired_grid_pilot.py
-scratch/.venv/bin/python -B -m unittest discover -s tests -v
-```
-
-The pilots write their CSVs to `scratch/runs/`. To view the results interactively, install the [notebook dependencies](notebooks/requirements.txt) with `scratch/.venv/bin/python -m pip install -r notebooks/requirements.txt` and select that interpreter as the notebook kernel.
 
 The [roadmap](ROADMAP.md) covers geometric control variates, a high-resolution reference, randomized quasi-Monte Carlo, multilevel Monte Carlo, and matched price and delta comparisons. [STATUS.md](STATUS.md) records the current checkpoint.
