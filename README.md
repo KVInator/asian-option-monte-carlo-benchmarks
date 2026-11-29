@@ -91,7 +91,7 @@ geometric observation $Y$, the controlled Monte Carlo estimate is
 ```math
 \widehat{\theta}_{\mathrm{CV}}=
 \overline X-\widehat\beta\,(\overline Y-\mathbb E[Y]),\qquad
-\beta^\star=\frac{\operatorname{Cov}(X,Y)}{\operatorname{Var}(Y)}.
+\beta^\star=\frac{\mathrm{Cov}(X,Y)}{\mathrm{Var}(Y)}.
 ```
 
 An independent pilot estimates $\widehat\beta$ on matched arithmetic and
